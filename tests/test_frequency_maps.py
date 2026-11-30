@@ -152,12 +152,15 @@ def test_series_checks_corrected_destination_before_publishing(
 
     assert not list(directory.glob('*part-phase*'))
     if overwrite:
+        provisional_image = image
+        final_stem = stem.replace('_run-1', '')
+        image = directory / (final_stem + '.nii.gz')
         assert [scan.image_path for scan in result.scans] == [image]
         assert image.read_bytes() == b'image'
-        assert json.loads((directory / (stem + '.json')).read_text())['Units'] == 'Hz'
-        assert (directory / (stem + '.bvec')).read_bytes() == b'gradients'
+        assert json.loads((directory / (final_stem + '.json')).read_text())['Units'] == 'Hz'
+        assert (directory / (final_stem + '.bvec')).read_bytes() == b'gradients'
         old = directory / (stem.replace('_desc-', '_part-phase_desc-') + '.nii.gz')
-        assert result.renamed_images == {old: image}
+        assert result.renamed_images == {old: image, provisional_image: image}
     else:
         assert result.scans == []
         assert result.renamed_images == {}

@@ -1,13 +1,22 @@
 import json
-from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from mni_7t_dicom_to_bids.args import Args, SkipErrorsArg, SkipUnknownsArg
-from mni_7t_dicom_to_bids.convert_dicom_series import get_bids_acquisition_file_name
-from mni_7t_dicom_to_bids.dataclass import BidsSessionInfo, ConversionResult, ConvertedScan
+from mni_7t_dicom_to_bids.convert_dicom_series import convert_dicom_series, get_bids_acquisition_file_name
+from mni_7t_dicom_to_bids.dataclass import (
+    RAW_BIDS_DATASET,
+    BidsAcquisitionInfo,
+    BidsDatasetInfo,
+    BidsSessionInfo,
+    ConversionPlan,
+    ConvertedScan,
+    DicomSeriesInfo,
+    PlannedAcquisition,
+    PlannedDicomSeries,
+)
 from mni_7t_dicom_to_bids.patch_files import patch_file_path, patch_magnitude_counterparts, patch_singleton_runs
 from mni_7t_dicom_to_bids.pipeline import mni_7t_dicom_to_bids
 
@@ -229,23 +238,26 @@ def test_pipeline_preserves_metadata_through_pairing_and_cleanup_of_existing_ech
         f'func/{existing_echo}\texisting echo note\n'
     )
 
-    def fake_conversion(*args: object):
-        scans = []
-        for filename, component in [(original_mag, 'M'), (original_phase, 'P')]:
-            image = write_image(directory, filename)
-            image.with_name(image.name.removesuffix('.nii.gz') + '.json').write_text(json.dumps({
-                'ImageType': [component], 'AcquisitionTime': '10:00:00',
-                'ManufacturersModelName': 'MAGNETOM Terra',
-            }))
-            scans.append(ConvertedScan(image))
-        renames = patch_magnitude_counterparts(scans)
-        return ConversionResult([replace(scan, image_path=renames.get(scan.image_path, scan.image_path))
-                                 for scan in scans], renames)
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        component = 'P' if '_run-2_' in filename else 'M'
+        name = filename + '_e1' + ('_ph' if component == 'P' else '')
+        write_image(output_path, name + '.nii.gz')
+        (output_path / (name + '.json')).write_text(json.dumps({
+            'ImageType': [component], 'AcquisitionTime': '10:00:00',
+            'ManufacturersModelName': 'MAGNETOM Terra',
+        }))
 
+    dictionary = tmp_path / 'dictionary.json'
+    dictionary.write_text(json.dumps({
+        'bids-version': '1.11.1', 'ignored-series': [], 'trim-series-suffixes': [],
+        'mappings': [{'series': 'rest', 'datatype': 'func', 'filename': f'task-rest_{contrast}'}],
+    }))
     monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.check_dicom_to_niix', lambda: None)
-    monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.group_dicom_series', Mock(return_value=[]))
-    monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.convert_dicom_series', fake_conversion)
-    args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), True, False)
+    monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.group_dicom_series', Mock(return_value=[
+        DicomSeriesInfo('rest', 1, []), DicomSeriesInfo('rest', 2, []),
+    ]))
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    args = Args(tmp_path, tmp_path, '01', '01', dictionary, SkipUnknownsArg(), SkipErrorsArg(), True, False)
     mni_7t_dicom_to_bids(args)
 
     assert scans_path.read_text() == (
@@ -256,3 +268,141 @@ def test_pipeline_preserves_metadata_through_pairing_and_cleanup_of_existing_ech
     )
     assert not list(directory.glob('*run-*'))
     assert len(list(directory.glob('*.nii.gz'))) == 3
+
+
+@pytest.mark.parametrize('run_count', [1, 2])
+@pytest.mark.parametrize('dataset', [RAW_BIDS_DATASET, BidsDatasetInfo('derived')])
+def test_group_cleanup_updates_files_and_references_before_next_acquisition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_count: int, dataset: BidsDatasetInfo,
+):
+    root = tmp_path / 'derivatives/derived' if dataset.is_derivative else tmp_path
+    session = root / 'sub-01/ses-01'
+    directory = session / 'anat'
+    directory.mkdir(parents=True)
+    scans_path = session / 'sub-01_ses-01_scans.tsv'
+    scans_path.write_text('filename\tnote\nanat/sub-01_ses-01_run-1_echo-1_T1w.nii.gz\tkeep\n')
+    ignore = root / '.bidsignore'
+    wildcard = 'sub-01/ses-01/anat/*_run-1_*.nii.gz'
+    ignore.write_text(wildcard + '\n')
+    expected = [
+        directory / f'sub-01_ses-01{run}_echo-1_part-{part}_T1w.{extension}'
+        for run in ([''] if run_count == 1 else ['_run-1', '_run-3'])
+        for part in ['mag', 'phase']
+        for extension in ['nii.gz', 'json', 'bval', 'bvec']
+    ]
+
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        if filename.endswith('_T2w'):
+            assert all(path.is_file() for path in expected)
+            registered = scans_path.read_text()
+            ignored = ignore.read_text().splitlines()
+            assert wildcard in ignored
+            for path in expected:
+                assert path.relative_to(root).as_posix() in ignored
+                if path.name.endswith('.nii.gz'):
+                    assert f'anat/{path.name}\t' in registered
+            assert registered.count('\tkeep\n') == 1
+            assert ('_run-' not in registered) == (run_count == 1)
+            raise KeyboardInterrupt
+
+        run = int(filename.split('_run-')[1].split('_')[0])
+        if run == 2:
+            # Singleton removal must wait for pairing and the remaining series.
+            assert (directory / 'sub-01_ses-01_run-1_echo-1_T1w.nii.gz').exists()
+            assert not (directory / 'sub-01_ses-01_echo-1_T1w.nii.gz').exists()
+        phase = run % 2 == 0
+        name = filename + '_e1' + ('_ph' if phase else '')
+        write_image(output_path, name + '.nii.gz')
+        (output_path / (name + '.json')).write_text(json.dumps({
+            'ImageType': ['P' if phase else 'M'], 'AcquisitionTime': f'10:0{(run - 1) // 2}:00',
+        }))
+        for extension in ['bval', 'bvec']:
+            (output_path / (name + '.' + extension)).write_text(extension)
+
+    plan = ConversionPlan(acquisitions=[
+        PlannedAcquisition(BidsAcquisitionInfo(dataset, 'anat', 'T1w'), [
+            PlannedDicomSeries(DicomSeriesInfo('component', run, []), bidsignore=True)
+            for run in range(1, run_count * 2 + 1)
+        ]),
+        PlannedAcquisition(BidsAcquisitionInfo(dataset, 'anat', 'T2w'), [
+            PlannedDicomSeries(DicomSeriesInfo('interrupted', 99, [])),
+        ]),
+    ])
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), False, False)
+    with pytest.raises(KeyboardInterrupt):
+        convert_dicom_series(BidsSessionInfo('01', '01'), plan, args)
+    assert all(path.is_file() for path in expected)
+
+
+@pytest.mark.parametrize('first, second', [
+    ('acq-me_part-mag_MEGRE', 'acq-me_part-phase_MEGRE'),
+    ('acq-me_echo-1_T2starw', 'acq-me_echo-2_T2starw'),
+    ('acq-aspire_T2starw', 'acq-aspire_echo-2_T2starmap'),
+    ('acq-anat_TB1TFL', 'acq-sfam_echo-2_TB1TFL'),
+])
+def test_cleanup_waits_for_related_mappings_and_preserves_plan_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str, second: str,
+):
+    session = BidsSessionInfo('01', '01')
+    filenames = [first, 'acq-between_T1w', second, 'acq-last_T2w']
+    expected_calls = [get_bids_acquisition_file_name(session, filename, 1) for filename in filenames]
+    calls = []
+
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        calls.append(filename)
+        existing = list(tmp_path.rglob('*.nii.gz'))
+        if filename == expected_calls[2]:
+            assert len(existing) == 2
+            assert all('_run-1_' in path.name for path in existing)
+        elif filename == expected_calls[3]:
+            assert len(existing) == 3
+            assert all('_run-' not in path.name for path in existing)
+        write_image(output_path, filename + '.nii.gz')
+        (output_path / (filename + '.json')).write_text(json.dumps({
+            'ImageType': ['P' if 'part-phase' in filename else 'M'], 'AcquisitionTime': '10:00:00',
+        }))
+
+    plan = ConversionPlan(acquisitions=[
+        PlannedAcquisition(BidsAcquisitionInfo(RAW_BIDS_DATASET, 'anat', filename), [
+            PlannedDicomSeries(DicomSeriesInfo(filename, index, [])),
+        ]) for index, filename in enumerate(filenames)
+    ])
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), False, False)
+    result = convert_dicom_series(session, plan, args)
+    assert calls == expected_calls
+    assert len(result.scans) == 4
+    assert all(scan.image_path.is_file() and '_run-' not in scan.image_path.name for scan in result.scans)
+    assert all(path.is_file() for path in result.renamed_images.values())
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_failed_series_and_interrupted_groups_keep_consistent_run_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupted: bool,
+):
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        if '_run-2_' in filename:
+            if interrupted:
+                raise KeyboardInterrupt
+            raise RuntimeError('Conversion failed')
+        write_image(output_path, filename + '.nii.gz')
+        (output_path / (filename + '.json')).write_text('{}')
+
+    plan = ConversionPlan(acquisitions=[PlannedAcquisition(
+        BidsAcquisitionInfo(RAW_BIDS_DATASET, 'anat', 'T1w'),
+        [PlannedDicomSeries(DicomSeriesInfo('scan', run, [])) for run in [1, 2]],
+    )])
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), False, False)
+    if interrupted:
+        with pytest.raises(KeyboardInterrupt):
+            convert_dicom_series(BidsSessionInfo('01', '01'), plan, args)
+    else:
+        result = convert_dicom_series(BidsSessionInfo('01', '01'), plan, args)
+        assert len(result.scans) == 1
+    run = '_run-1' if interrupted else ''
+    image = tmp_path / f'sub-01/ses-01/anat/sub-01_ses-01{run}_T1w.nii.gz'
+    assert image.is_file()
+    scans = tmp_path / 'sub-01/ses-01/sub-01_ses-01_scans.tsv'
+    assert scans.read_text().splitlines() == ['filename', f'anat/{image.name}']

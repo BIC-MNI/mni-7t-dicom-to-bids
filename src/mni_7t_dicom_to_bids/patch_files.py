@@ -224,6 +224,16 @@ def patch_file_path(file_path: Path):
         file_path.unlink()
         return
 
+    new_file_name = str(get_patched_bids_name(file_path.name))
+    if new_file_name != file_path.name:
+        print(f"Renaming '{file_path.name}' to '{new_file_name}'.")
+        rename_file(file_path, new_file_name)
+
+
+def get_patched_bids_name(file_name: str) -> BidsName:
+    """Normalize filename entities without touching files."""
+    bids_name = BidsName.from_string(file_name)
+
     # Replace 'e?' by 'echo-?'
     echo_match = bids_name.match(r'e(\d)')
     if echo_match is not None:
@@ -244,21 +254,16 @@ def patch_file_path(file_path: Path):
         bids_name.add('T2starmap')
 
     # Identify the second 7T DWI series as phase, retaining its provisional run for pairing.
-    # Pairing aligns runs after each series; singleton removal happens after conversion.
+    # Pairing aligns runs after each series; singleton removal waits for the acquisition group.
     if bids_name.has('dwi') and bids_name.has_value('run', '2'):
         bids_name.add('part', 'phase')
 
     # Decode TB1TFL anat/sfam pairs into acquisition labels and shared provisional runs.
-    # The final run pass decides whether each acquisition has repeats.
+    # Acquisition-group cleanup decides whether each acquisition has repeats.
     if bids_name.has('TB1TFL'):
         run_number = int(bids_name.get('run') or 0)
         acquisition_name = 'anat' if run_number % 2 == 1 else 'sfam'
         bids_name.add('acq', acquisition_name)
         bids_name.add('run', str(math.ceil(run_number / 2)))
 
-    new_file_name = str(bids_name)
-
-    # Rename the file on the system.
-    if new_file_name != file_path.name:
-        print(f"Renaming '{file_path.name}' to '{new_file_name}'.")
-        rename_file(file_path, new_file_name)
+    return bids_name
