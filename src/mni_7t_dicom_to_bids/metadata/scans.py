@@ -33,7 +33,9 @@ def update_scans_tsv(
 
             row = scans.get_row(source.relative_to(session_path).as_posix())
             if row is not None:
+                scans.rows.remove(row)
                 row.set_file_name(target.name)
+                scans.upsert_row(row)
 
     for scan in converted_scans:
         filename = scan.image_path.relative_to(session_path).as_posix()

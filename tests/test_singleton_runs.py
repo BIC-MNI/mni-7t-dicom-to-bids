@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -237,7 +238,9 @@ def test_pipeline_preserves_metadata_through_pairing_and_cleanup_of_existing_ech
                 'ManufacturersModelName': 'MAGNETOM Terra',
             }))
             scans.append(ConvertedScan(image))
-        return ConversionResult(scans)
+        renames = patch_magnitude_counterparts(scans)
+        return ConversionResult([replace(scan, image_path=renames.get(scan.image_path, scan.image_path))
+                                 for scan in scans], renames)
 
     monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.check_dicom_to_niix', lambda: None)
     monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.group_dicom_series', Mock(return_value=[]))

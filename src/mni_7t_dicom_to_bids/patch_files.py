@@ -15,32 +15,12 @@ def get_magnitude_phase_renames(scans: list[ConvertedScan]) -> dict[Path, Path]:
 
     groups: dict[tuple[Path, str, str | None], tuple[list[Path], list[Path]]] = {}
     for scan in scans:
-        path = scan.image_path
-        name = BidsName.from_string(path.name)
-        part = name.entries.pop('part', None)
-        if part not in (None, 'mag', 'phase'):
+        component = get_magnitude_phase_key(scan.image_path)
+        if component is None:
             continue
-
-        json_path = path.with_name(path.name.removesuffix('.gz')).with_suffix('.json')
-        with json_path.open() as file:
-            metadata: dict[str, object] = json.load(file)
-
-        image_type = metadata.get('ImageType', [])
-        if part != 'phase':
-            if not isinstance(image_type, list):
-                continue
-            # Siemens diffusion sidecars may omit M/P; the matching part-phase identifies the other component.
-            diffusion = name.has('dwi') and 'DIFFUSION' in image_type and 'P' not in image_type
-            if 'M' not in image_type and not diffusion:
-                continue
-
-        acquisition_time = metadata.get('AcquisitionTime')
-        if isinstance(acquisition_time, str):
-            name.entries.pop('run', None)
-        else:
-            acquisition_time = None
-        magnitudes, phases = groups.setdefault((path.parent, str(name), acquisition_time), ([], []))
-        (phases if part == 'phase' else magnitudes).append(path)
+        key, is_phase = component
+        magnitudes, phases = groups.setdefault(key, ([], []))
+        (phases if is_phase else magnitudes).append(scan.image_path)
 
     renames = {}
     for magnitudes, phases in groups.values():
@@ -56,6 +36,33 @@ def get_magnitude_phase_renames(scans: list[ConvertedScan]) -> dict[Path, Path]:
             if source != target:
                 renames[source] = target
     return renames
+
+
+def get_magnitude_phase_key(path: Path) -> tuple[tuple[Path, str, str | None], bool] | None:
+    """Identify a component and its pairing key from the final sidecar."""
+    name = BidsName.from_string(path.name)
+    part = name.entries.pop('part', None)
+    if part not in (None, 'mag', 'phase'):
+        return None
+
+    json_path = path.with_name(path.name.removesuffix('.gz')).with_suffix('.json')
+    with json_path.open() as file:
+        metadata: dict[str, object] = json.load(file)
+    image_type = metadata.get('ImageType', [])
+    if part != 'phase':
+        if not isinstance(image_type, list):
+            return None
+        # Siemens diffusion sidecars may omit M/P.
+        diffusion = name.has('dwi') and 'DIFFUSION' in image_type and 'P' not in image_type
+        if 'M' not in image_type and not diffusion:
+            return None
+
+    acquisition_time = metadata.get('AcquisitionTime')
+    if isinstance(acquisition_time, str):
+        name.entries.pop('run', None)
+    else:
+        acquisition_time = None
+    return (path.parent, str(name), acquisition_time), part == 'phase'
 
 
 def patch_file_paths_from_metadata(acquisition_dir_path: Path, *, overwrite: bool = False) -> dict[Path, Path]:
@@ -89,6 +96,27 @@ def patch_magnitude_counterparts(scans: list[ConvertedScan], *, overwrite: bool 
     renamed_images = get_magnitude_phase_renames(scans)
     rename_image_files(renamed_images, overwrite=overwrite)
     return renamed_images
+
+
+def patch_series_magnitude_counterparts(scans: list[ConvertedScan], *, overwrite: bool = False) -> dict[Path, Path]:
+    """Query affected groups on disk and pair their current components."""
+    def group_key(path: Path) -> tuple[Path, str]:
+        name = BidsName.from_string(path.name)
+        for entity in ('run', 'part'):
+            name.entries.pop(entity, None)
+        return path.parent, str(name)
+
+    affected_groups = {group_key(scan.image_path) for scan in scans}
+    incoming = {scan.image_path for scan in scans}
+    paths = set(incoming)
+    for directory in {path.parent for path in incoming}:
+        paths.update(
+            path for path in directory.iterdir()
+            if path.is_file() and path.name.endswith(('.nii', '.nii.gz'))
+            and group_key(path) in affected_groups
+        )
+
+    return patch_magnitude_counterparts([ConvertedScan(path) for path in sorted(paths)], overwrite=overwrite)
 
 
 def patch_singleton_runs(scans: list[ConvertedScan], *, overwrite: bool = False) -> dict[Path, Path]:
@@ -216,7 +244,7 @@ def patch_file_path(file_path: Path):
         bids_name.add('T2starmap')
 
     # Identify the second 7T DWI series as phase, retaining its provisional run for pairing.
-    # Run alignment and singleton removal happen after all series have been converted.
+    # Pairing aligns runs after each series; singleton removal happens after conversion.
     if bids_name.has('dwi') and bids_name.has_value('run', '2'):
         bids_name.add('part', 'phase')
 

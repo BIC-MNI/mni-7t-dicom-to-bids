@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from shlex import quote
 
@@ -22,7 +23,9 @@ from mni_7t_dicom_to_bids.dataclass import (
     DicomSeriesInfo,
     PlannedDicomSeries,
 )
-from mni_7t_dicom_to_bids.patch_files import patch_files
+from mni_7t_dicom_to_bids.dataset_files import update_bidsignore
+from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
+from mni_7t_dicom_to_bids.patch_files import patch_files, patch_series_magnitude_counterparts
 from mni_7t_dicom_to_bids.print import print_existing_bids_files
 
 
@@ -87,11 +90,28 @@ def convert_dicom_series(
             if image_paths:
                 result.renamed_images.update(series_renames)
 
-            result.scans.extend(
+            series_scans = [
                 ConvertedScan(path, bids_acquisition.dataset, planned_series.credit, planned_series.bidsignore)
                 for path in image_paths
                 if path.name.endswith(('.nii', '.nii.gz'))
-            )
+            ]
+            # Pairing failures must stop conversion, rather than being swallowed as dcm2niix errors.
+            renames = patch_series_magnitude_counterparts(series_scans, overwrite=args.overwrite)
+            result.scans.extend(series_scans)
+            result.renamed_images = {
+                source: renames.get(target, target) for source, target in result.renamed_images.items()
+            }
+            result.renamed_images.update(renames)
+            result.scans = [
+                replace(scan, image_path=renames.get(scan.image_path, scan.image_path)) for scan in result.scans
+            ]
+            series_scans = [
+                replace(scan, image_path=renames.get(scan.image_path, scan.image_path)) for scan in series_scans
+            ]
+            # Keep references to existing counterparts valid even if a later series is interrupted.
+            dataset_path = get_bids_dataset_path(args.bids_dataset_path, bids_acquisition.dataset)
+            update_scans_tsv(dataset_path, bids_session, series_scans, result.renamed_images)
+            update_bidsignore(dataset_path, series_scans, result.renamed_images)
 
     if isinstance(args.unknowns, ConvertUnknownsArg):
         for unknown_dicom_series in conversion_plan.unknown_series:

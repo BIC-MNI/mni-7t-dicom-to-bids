@@ -208,3 +208,19 @@ def test_missing_sidecar_records_unknown_scanner(tmp_path: Path, capsys: pytest.
     assert (tmp_path / 'sub-01/sub-01_sessions.tsv').read_text() == 'session_id\tscanner\nses-01\tn/a\n'
     assert scans_path.read_text() == 'filename\nanat/scan.nii.gz\n'
     assert 'missing' in capsys.readouterr().err
+
+
+def test_scan_rename_merges_existing_destination_without_losing_custom_metadata(tmp_path: Path):
+    session = tmp_path / 'sub-01/ses-01'
+    session.mkdir(parents=True)
+    table = session / 'sub-01_ses-01_scans.tsv'
+    table.write_text(
+        'filename\tnote\tquality\n'
+        'anat/old.nii.gz\tn/a\tgood\n'
+        'anat/new.nii.gz\tkeep\tn/a\n'
+    )
+    target = session / 'anat/new.nii.gz'
+    update_scans_tsv(tmp_path, BidsSessionInfo('01', '01'), [ConvertedScan(target)], {
+        session / 'anat/old.nii.gz': target,
+    })
+    assert table.read_text() == 'filename\tnote\tquality\nanat/new.nii.gz\tkeep\tgood\n'

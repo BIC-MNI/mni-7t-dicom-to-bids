@@ -47,8 +47,10 @@ def ensure_bidsignore(dataset_path: Path) -> Path:
     return path
 
 
-def update_bidsignore(dataset_path: Path, scans: list[ConvertedScan]):
-    """Append configured patterns or exact final paths for scans and their associated files."""
+def update_bidsignore(
+    dataset_path: Path, scans: list[ConvertedScan], renamed_images: dict[Path, Path] | None = None,
+):
+    """Maintain configured ignore rules, updating exact file paths when images are renamed."""
     entries = set()
     for scan in scans:
         if not scan.bidsignore:
@@ -62,6 +64,26 @@ def update_bidsignore(dataset_path: Path, scans: list[ConvertedScan]):
         for path in scan.image_path.parent.iterdir():
             if path.is_file() and path.name.startswith(prefix):
                 entries.add(path.relative_to(dataset_path).as_posix())
+
+    path = dataset_path / '.bidsignore'
+    if renamed_images and path.exists():
+        content = path.read_text(encoding='utf-8')
+        replacements = {}
+        for source, target in renamed_images.items():
+            if not source.is_relative_to(dataset_path):
+                continue
+            old = source.relative_to(dataset_path).as_posix().removesuffix('.gz').removesuffix('.nii')
+            new = target.relative_to(dataset_path).as_posix().removesuffix('.gz').removesuffix('.nii')
+            for line in content.splitlines():
+                if line.startswith(old + '.') and not any(token in line for token in '*?['):
+                    replacements[line] = new + line[len(old):]
+        lines = []
+        for line in content.splitlines(keepends=True):
+            entry = line.rstrip('\r\n')
+            lines.append(replacements.get(entry, entry) + line[len(entry):])
+        updated = ''.join(lines)
+        if updated != content:
+            path.write_text(updated, encoding='utf-8')
 
     if not entries:
         return

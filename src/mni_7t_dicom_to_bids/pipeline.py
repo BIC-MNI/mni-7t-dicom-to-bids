@@ -20,7 +20,7 @@ from mni_7t_dicom_to_bids.metadata.dataset_description import (
 from mni_7t_dicom_to_bids.metadata.participants import update_participants_tsv
 from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
 from mni_7t_dicom_to_bids.metadata.sessions import update_sessions_tsv
-from mni_7t_dicom_to_bids.patch_files import patch_magnitude_counterparts, patch_singleton_runs
+from mni_7t_dicom_to_bids.patch_files import patch_singleton_runs
 from mni_7t_dicom_to_bids.print import (
     print_found_dicom_series,
     print_found_ignored_dicom_series,
@@ -67,15 +67,14 @@ def mni_7t_dicom_to_bids(args: Args):
     conversion_result = convert_dicom_series(bids_session, conversion_plan, args)
 
     renamed_images = conversion_result.renamed_images.copy()
-    for patch in (patch_magnitude_counterparts, patch_singleton_runs):
-        renames = patch(conversion_result.scans, overwrite=args.overwrite)
-        # Keep original and intermediate paths pointing to the final filename for scans.tsv.
-        renamed_images = {source: renames.get(target, target) for source, target in renamed_images.items()}
-        renamed_images.update(renames)
-        conversion_result.scans = [
-            replace(scan, image_path=renames.get(scan.image_path, scan.image_path))
-            for scan in conversion_result.scans
-        ]
+    renames = patch_singleton_runs(conversion_result.scans, overwrite=args.overwrite)
+    # Keep original and intermediate paths pointing to the final filename for scans.tsv.
+    renamed_images = {source: renames.get(target, target) for source, target in renamed_images.items()}
+    renamed_images.update(renames)
+    conversion_result.scans = [
+        replace(scan, image_path=renames.get(scan.image_path, scan.image_path))
+        for scan in conversion_result.scans
+    ]
 
     scans_by_dataset = {}
     for scan in conversion_result.scans:
@@ -86,7 +85,7 @@ def mni_7t_dicom_to_bids(args: Args):
         update_participants_tsv(dataset_path, args.subject)
         update_scans_tsv(dataset_path, bids_session, scans, renamed_images)
         update_sessions_tsv(dataset_path, bids_session)
-        update_bidsignore(dataset_path, scans)
+        update_bidsignore(dataset_path, scans, renamed_images)
 
     if args.dataset_files:
         add_dataset_files(args.bids_dataset_path, bids_session, args.dicom_study_path, args.overwrite)

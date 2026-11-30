@@ -16,10 +16,14 @@ The converter applies the following built-in processing to mapped BIDS acquisiti
 
 After each mapped series, the converter removes `part-phase` from frequency maps whose final JSON sidecar has `Units: Hz`. This happens after dictionary sidecar overrides, in the temporary output directory before checking destination collisions and publishing files.
 
-After all mapped series have been converted, the converter applies these steps in order:
+After each successfully converted mapped series:
 
-1. **Magnitude/phase pairing:** add `part-mag` to magnitude counterparts and give the phase image the magnitude image's run label. Pairing uses the directory, filename entities other than `part` and `run`, and `AcquisitionTime`. If acquisition time is missing, run labels must also match. Ambiguous pairs raise an error. Magnitude is identified by `M` in `ImageType`; DWI images containing `DIFFUSION` but no `P` are also accepted as magnitude counterparts. Unpaired magnitude images keep their filenames.
-2. **Singleton runs:** remove `run` when an acquisition group has only one distinct run label across all components and echoes. Groups share a directory and filename entities other than `run`, `part`, and `echo`. Existing images in affected groups participate in this check. Groups with multiple runs retain their labels, including gaps in numbering.
+- **Magnitude/phase pairing:** add `part-mag` to magnitude counterparts and give the phase image the magnitude image's run label. Pairing uses the directory, filename entities other than `part` and `run`, and `AcquisitionTime`. If acquisition time is missing, run labels must also match. Ambiguous pairs raise an error. Magnitude is identified by `M` in `ImageType`; DWI images containing `DIFFUSION` but no `P` are also accepted as magnitude counterparts. Unpaired magnitude images keep their filenames. Pairing searches affected filename groups in the output directory, including files from earlier invocations, and works in either component order. Already paired images remain candidates so later ambiguities are detected. `--overwrite` permits overwriting rename destinations but does not resolve ambiguous pairs. Matching uses the current files on disk without distinguishing when they were converted; reconverting an already paired dataset can therefore require removing previous outputs first. Pairing errors stop conversion.
+- **Scan registration:** record the new scans and update renamed paths in `scans.tsv` and exact-file `.bidsignore` entries before starting the next series.
+
+After all mapped series have been converted:
+
+- **Singleton runs:** remove `run` when an acquisition group has only one distinct run label across all components and echoes. Groups share a directory and filename entities other than `run`, `part`, and `echo`. Existing images in affected groups participate in this check. Groups with multiple runs retain their labels, including gaps in numbering.
 
 Renames include associated JSON sidecars and gradient files, and are reflected in `scans.tsv` while retaining existing custom metadata.
 
