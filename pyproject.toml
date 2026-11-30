@@ -81,3 +81,4 @@ locale = "en-us"
 datas = "datas"  # PyInstaller attribute
 ND = "ND" # DICOM series description
 slient = "slient"  # DICOM series description
+travelling = "travelling"  # Paper name
