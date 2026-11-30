@@ -1,5 +1,4 @@
 from dataclasses import replace
-from pathlib import Path
 
 from mni_7t_dicom_to_bids.args import Args
 from mni_7t_dicom_to_bids.convert_dicom_series import (
@@ -21,7 +20,7 @@ from mni_7t_dicom_to_bids.metadata.dataset_description import (
 from mni_7t_dicom_to_bids.metadata.participants import update_participants_tsv
 from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
 from mni_7t_dicom_to_bids.metadata.sessions import update_sessions_tsv
-from mni_7t_dicom_to_bids.patch_files import patch_frequency_maps, patch_magnitude_counterparts, patch_singleton_runs
+from mni_7t_dicom_to_bids.patch_files import patch_magnitude_counterparts, patch_singleton_runs
 from mni_7t_dicom_to_bids.print import (
     print_found_dicom_series,
     print_found_ignored_dicom_series,
@@ -67,8 +66,8 @@ def mni_7t_dicom_to_bids(args: Args):
 
     conversion_result = convert_dicom_series(bids_session, conversion_plan, args)
 
-    renamed_images: dict[Path, Path] = {}
-    for patch in (patch_frequency_maps, patch_magnitude_counterparts, patch_singleton_runs):
+    renamed_images = conversion_result.renamed_images.copy()
+    for patch in (patch_magnitude_counterparts, patch_singleton_runs):
         renames = patch(conversion_result.scans, overwrite=args.overwrite)
         # Keep original and intermediate paths pointing to the final filename for scans.tsv.
         renamed_images = {source: renames.get(target, target) for source, target in renamed_images.items()}

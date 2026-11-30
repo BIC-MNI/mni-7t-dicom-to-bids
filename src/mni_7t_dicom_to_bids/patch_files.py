@@ -58,12 +58,16 @@ def get_magnitude_phase_renames(scans: list[ConvertedScan]) -> dict[Path, Path]:
     return renames
 
 
-def patch_frequency_maps(scans: list[ConvertedScan], *, overwrite: bool = False) -> dict[Path, Path]:
-    """Remove part-phase from frequency maps using their final JSON sidecar units."""
+def patch_file_paths_from_metadata(acquisition_dir_path: Path, *, overwrite: bool = False) -> dict[Path, Path]:
+    """
+    Correct series filenames using finalized sidecars, returning image renames.
+    """
 
     renamed_images = {}
-    for scan in scans:
-        path = scan.image_path
+    for path in acquisition_dir_path.iterdir():
+        if not path.is_file() or not path.name.endswith(('.nii', '.nii.gz')):
+            continue
+
         name = BidsName.from_string(path.name)
         if not name.has_value('part', 'phase'):
             continue
@@ -161,12 +165,16 @@ def patch_files(
     - Rename files to match the MNI 7T BIDS naming.
     - Delete superfluous files.
     - Add missing information to the JSON sidecar file.
+    - Finalize filenames using sidecar metadata and return image renames.
     """
 
     for file_path in acquisition_dir_path.iterdir():
         patch_file_path(file_path)
 
     patch_sidecar_metadata(acquisition_dir_path, dicom_series, merge_images=merge_images, sidecar=sidecar)
+
+    # Units must include sidecar overrides before frequency maps receive their final names.
+    return patch_file_paths_from_metadata(acquisition_dir_path)
 
 
 def patch_file_path(file_path: Path):

@@ -5,8 +5,17 @@ from unittest.mock import Mock
 import pytest
 
 from mni_7t_dicom_to_bids.args import Args, SkipErrorsArg, SkipUnknownsArg
-from mni_7t_dicom_to_bids.dataclass import ConvertedScan, DicomSeriesInfo
-from mni_7t_dicom_to_bids.patch_files import patch_frequency_maps
+from mni_7t_dicom_to_bids.convert_dicom_series import convert_dicom_series
+from mni_7t_dicom_to_bids.dataclass import (
+    RAW_BIDS_DATASET,
+    BidsAcquisitionInfo,
+    BidsSessionInfo,
+    ConversionPlan,
+    DicomSeriesInfo,
+    PlannedAcquisition,
+    PlannedDicomSeries,
+)
+from mni_7t_dicom_to_bids.patch_files import patch_file_paths_from_metadata
 from mni_7t_dicom_to_bids.pipeline import mni_7t_dicom_to_bids
 
 
@@ -19,11 +28,11 @@ def test_frequency_map_renames_image_and_sidecar(tmp_path: Path, extension: str)
     sidecar.write_text(json.dumps(metadata))
     target = tmp_path / f'sub-01_desc-frequency_T2starw.{extension}'
 
-    assert patch_frequency_maps([ConvertedScan(image)]) == {image: target}
+    assert patch_file_paths_from_metadata(tmp_path) == {image: target}
     assert target.read_bytes() == b'image'
     assert json.loads((tmp_path / 'sub-01_desc-frequency_T2starw.json').read_text()) == metadata
     assert not image.exists() and not sidecar.exists()
-    assert patch_frequency_maps([ConvertedScan(target)]) == {}
+    assert patch_file_paths_from_metadata(tmp_path) == {}
 
 
 @pytest.mark.parametrize('part, units', [('phase', 'rad'), ('phase', 'arbitrary'), ('phase', None), ('mag', 'Hz')])
@@ -32,7 +41,7 @@ def test_other_components_and_units_are_unchanged(tmp_path: Path, part: str, uni
     image.write_bytes(b'image')
     sidecar = tmp_path / f'sub-01_part-{part}_T2starw.json'
     sidecar.write_text(json.dumps({'Units': units} if units is not None else {}))
-    assert patch_frequency_maps([ConvertedScan(image)]) == {}
+    assert patch_file_paths_from_metadata(tmp_path) == {}
     assert image.exists() and sidecar.exists()
 
 
@@ -44,10 +53,10 @@ def test_frequency_map_respects_overwrite(tmp_path: Path):
     target = tmp_path / 'sub-01_T2starw.nii.gz'
     target.write_bytes(b'old')
     with pytest.raises(Exception, match='Files already exist'):
-        patch_frequency_maps([ConvertedScan(image)])
+        patch_file_paths_from_metadata(tmp_path)
     assert image.exists() and sidecar.exists()
     assert target.read_bytes() == b'old'
-    patch_frequency_maps([ConvertedScan(image)], overwrite=True)
+    patch_file_paths_from_metadata(tmp_path, overwrite=True)
     assert target.read_bytes() == b'new'
 
 
@@ -81,6 +90,9 @@ def test_pipeline_corrects_final_units_before_pairing_and_retains_scan_metadata(
             'AcquisitionTime': '10:00:00',
         }
         if 'desc-unwrapped' in filename:
+            # The preceding series is published with corrected names before this one starts.
+            assert (session / 'anat' / (final + '.nii.gz')).exists()
+            assert not (session / 'anat' / (old + '.nii.gz')).exists()
             metadata['Units'] = 'arbitrary'
         elif '_run-2_' in filename and not units_from_override:
             metadata['Units'] = 'Hz'
@@ -110,3 +122,44 @@ def test_pipeline_corrects_final_units_before_pairing_and_retains_scan_metadata(
         assert not list(session.rglob('*part-mag*'))
         assert f'anat/{final}.nii.gz\tkeep\n' in scans_path.read_text()
         assert old not in scans_path.read_text()
+
+
+@pytest.mark.parametrize('overwrite', [False, True])
+@pytest.mark.parametrize('collision_extension', ['nii.gz', 'json', 'bvec'])
+def test_series_checks_corrected_destination_before_publishing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, overwrite: bool, collision_extension: str
+):
+    directory = tmp_path / 'sub-01/ses-01/anat'
+    directory.mkdir(parents=True)
+    stem = 'sub-01_ses-01_run-1_desc-frequency_T2starw'
+    image = directory / (stem + '.nii.gz')
+    collision = directory / (stem + '.' + collision_extension)
+    collision.write_bytes(b'previous')
+
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        name = filename + '_ph'
+        (output_path / (name + '.nii.gz')).write_bytes(b'image')
+        (output_path / (name + '.json')).write_text(json.dumps({'Units': 'Hz'}))
+        (output_path / (name + '.bvec')).write_bytes(b'gradients')
+
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    plan = ConversionPlan(acquisitions=[PlannedAcquisition(
+        bids=BidsAcquisitionInfo(dataset=RAW_BIDS_DATASET, scan_type='anat', file_name='desc-frequency_T2starw'),
+        series=[PlannedDicomSeries(DicomSeriesInfo('frequency', 1, []))],
+    )])
+    args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), overwrite, False)
+    result = convert_dicom_series(BidsSessionInfo('01', '01'), plan, args)
+
+    assert not list(directory.glob('*part-phase*'))
+    if overwrite:
+        assert [scan.image_path for scan in result.scans] == [image]
+        assert image.read_bytes() == b'image'
+        assert json.loads((directory / (stem + '.json')).read_text())['Units'] == 'Hz'
+        assert (directory / (stem + '.bvec')).read_bytes() == b'gradients'
+        old = directory / (stem.replace('_desc-', '_part-phase_desc-') + '.nii.gz')
+        assert result.renamed_images == {old: image}
+    else:
+        assert result.scans == []
+        assert result.renamed_images == {}
+        assert list(directory.iterdir()) == [collision]
+        assert collision.read_bytes() == b'previous'

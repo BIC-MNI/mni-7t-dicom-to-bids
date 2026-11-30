@@ -66,6 +66,7 @@ def convert_dicom_series(
 
             bids_data_type_path = get_bids_data_type_dir_path(args.bids_dataset_path, bids_session, bids_acquisition)
 
+            series_renames: dict[Path, Path] = {}
             image_paths = run_conversion_function(
                 dicom_series,
                 bids_data_type_path,
@@ -79,8 +80,12 @@ def convert_dicom_series(
                     args,
                     tmp_dicom_dir_path,
                     tmp_output_path,
+                    series_renames,
                 )
             )
+
+            if image_paths:
+                result.renamed_images.update(series_renames)
 
             result.scans.extend(
                 ConvertedScan(path, bids_acquisition.dataset, planned_series.credit, planned_series.bidsignore)
@@ -139,6 +144,7 @@ def convert_bids_dicom_series(
     args: Args,
     tmp_dicom_dir_path: Path,
     tmp_output_dir_path: Path,
+    renamed_images: dict[Path, Path],
 ):
     """
     Convert a planned DICOM series to BIDS NIfTI files.
@@ -166,12 +172,17 @@ def convert_bids_dicom_series(
             description = existing_description + '\n\n' + description
         sidecar['Description'] = description
 
-    patch_files(
+    renames = patch_files(
         Path(tmp_output_dir_path),
         dicom_series,
         merge_images=planned_series.merge_images,
         sidecar=sidecar,
     )
+
+    renamed_images.update({
+        bids_data_type_path / source.name: bids_data_type_path / target.name
+        for source, target in renames.items()
+    })
 
     # Check if the files already exist in the target directory.
 

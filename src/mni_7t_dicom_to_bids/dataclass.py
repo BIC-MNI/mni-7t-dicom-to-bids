@@ -94,6 +94,7 @@ class ConversionResult:
     """
 
     scans: list[ConvertedScan] = field(default_factory=list[ConvertedScan])
+    renamed_images: dict[Path, Path] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, order=True)
