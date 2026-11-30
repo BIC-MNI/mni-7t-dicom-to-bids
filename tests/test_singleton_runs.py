@@ -374,7 +374,6 @@ def test_cleanup_waits_for_related_mappings_and_preserves_plan_order(
     assert calls == expected_calls
     assert len(result.scans) == 4
     assert all(scan.image_path.is_file() and '_run-' not in scan.image_path.name for scan in result.scans)
-    assert all(path.is_file() for path in result.renamed_images.values())
 
 
 @pytest.mark.parametrize('interrupted', [False, True])

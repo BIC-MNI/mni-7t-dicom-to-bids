@@ -20,7 +20,7 @@ def update_scans_tsv(
     session_path = bids_dataset_path / participant_id / session_id
     file_path = session_path / f'{participant_id}_{session_id}_scans.tsv'
 
-    if not converted_scans:
+    if not converted_scans and (not renamed_images or not file_path.exists()):
         return
 
     scans = BidsScansTsvFile.read_or_create(file_path)

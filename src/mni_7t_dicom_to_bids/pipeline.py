@@ -5,7 +5,7 @@ from mni_7t_dicom_to_bids.convert_dicom_series import (
     get_bids_dataset_path,
 )
 from mni_7t_dicom_to_bids.dataclass import BidsSessionInfo
-from mni_7t_dicom_to_bids.dataset_files import add_dataset_files, update_bidsignore
+from mni_7t_dicom_to_bids.dataset_files import add_dataset_files
 from mni_7t_dicom_to_bids.dictionary import load_dicom_dictionary
 from mni_7t_dicom_to_bids.group_dicom_series import group_dicom_series
 from mni_7t_dicom_to_bids.map_dicom_series import create_conversion_plan
@@ -16,7 +16,6 @@ from mni_7t_dicom_to_bids.metadata.dataset_description import (
     read_or_create_dataset_description,
 )
 from mni_7t_dicom_to_bids.metadata.participants import update_participants_tsv
-from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
 from mni_7t_dicom_to_bids.metadata.sessions import update_sessions_tsv
 from mni_7t_dicom_to_bids.print import (
     print_found_dicom_series,
@@ -67,12 +66,10 @@ def mni_7t_dicom_to_bids(args: Args):
     for scan in conversion_result.scans:
         scans_by_dataset.setdefault(scan.dataset, []).append(scan)
 
-    for dataset, scans in scans_by_dataset.items():
+    for dataset in scans_by_dataset:
         dataset_path = get_bids_dataset_path(args.bids_dataset_path, dataset)
         update_participants_tsv(dataset_path, args.subject)
-        update_scans_tsv(dataset_path, bids_session, scans, conversion_result.renamed_images)
         update_sessions_tsv(dataset_path, bids_session)
-        update_bidsignore(dataset_path, scans, conversion_result.renamed_images)
 
     if args.dataset_files:
         add_dataset_files(args.bids_dataset_path, bids_session, args.dicom_study_path, args.overwrite)

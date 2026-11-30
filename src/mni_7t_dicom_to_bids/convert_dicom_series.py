@@ -24,8 +24,7 @@ from mni_7t_dicom_to_bids.dataclass import (
     PlannedAcquisition,
     PlannedDicomSeries,
 )
-from mni_7t_dicom_to_bids.dataset_files import update_bidsignore
-from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
+from mni_7t_dicom_to_bids.metadata.registration import register_scans
 from mni_7t_dicom_to_bids.patch_files import (
     get_patched_bids_name,
     patch_files,
@@ -97,8 +96,8 @@ def convert_dicom_series(
                     )
                 )
 
-                if image_paths:
-                    result.renamed_images.update(series_renames)
+                if not image_paths:
+                    continue
 
                 series_scans = [
                     ConvertedScan(path, bids_acquisition.dataset, planned_series.credit, planned_series.bidsignore)
@@ -107,26 +106,23 @@ def convert_dicom_series(
                 ]
                 # Pairing failures must stop conversion, rather than being swallowed as dcm2niix errors.
                 renames = patch_series_magnitude_counterparts(series_scans, overwrite=args.overwrite)
+                result.scans = update_scan_paths(result.scans, renames)
+                series_scans = update_scan_paths(series_scans, renames)
                 result.scans.extend(series_scans)
-                record_image_renames(result, renames)
-                series_scans = [
-                    replace(scan, image_path=renames.get(scan.image_path, scan.image_path)) for scan in series_scans
-                ]
+                # Temporary filename corrections and pairing belong to the same registration.
+                series_renames = {source: renames.get(target, target) for source, target in series_renames.items()}
+                series_renames.update(renames)
                 # Keep references to existing counterparts valid even if a later series is interrupted.
                 dataset_path = get_bids_dataset_path(args.bids_dataset_path, bids_acquisition.dataset)
-                update_scans_tsv(dataset_path, bids_session, series_scans, result.renamed_images)
-                update_bidsignore(dataset_path, series_scans, result.renamed_images)
+                register_scans(dataset_path, bids_session, series_scans, series_renames)
 
         # All planned contributors have finished; inspect actual output groups after pairing.
         renames = patch_singleton_runs(result.scans[first_scan:], overwrite=args.overwrite)
-        record_image_renames(result, renames)
-        scans_by_dataset = {}
-        for scan in result.scans[first_scan:]:
-            scans_by_dataset.setdefault(scan.dataset, []).append(scan)
-        for dataset, scans in scans_by_dataset.items():
-            dataset_path = get_bids_dataset_path(args.bids_dataset_path, dataset)
-            update_scans_tsv(dataset_path, bids_session, scans, result.renamed_images)
-            update_bidsignore(dataset_path, scans, result.renamed_images)
+        if renames:
+            result.scans = update_scan_paths(result.scans, renames)
+            for dataset in {scan.dataset for scan in result.scans[first_scan:]}:
+                dataset_path = get_bids_dataset_path(args.bids_dataset_path, dataset)
+                register_scans(dataset_path, bids_session, [], renames)
 
     if isinstance(args.unknowns, ConvertUnknownsArg):
         for unknown_dicom_series in conversion_plan.unknown_series:
@@ -182,13 +178,9 @@ def iter_acquisition_groups(acquisitions: list[PlannedAcquisition]) -> Iterator[
             group = []
 
 
-def record_image_renames(result: ConversionResult, renames: dict[Path, Path]):
-    """Keep converted scans and original/intermediate filenames pointing to current paths."""
-    result.renamed_images = {
-        source: renames.get(target, target) for source, target in result.renamed_images.items()
-    }
-    result.renamed_images.update(renames)
-    result.scans = [replace(scan, image_path=renames.get(scan.image_path, scan.image_path)) for scan in result.scans]
+def update_scan_paths(scans: list[ConvertedScan], renames: dict[Path, Path]) -> list[ConvertedScan]:
+    """Keep successful conversion records pointing to the current files."""
+    return [replace(scan, image_path=renames.get(scan.image_path, scan.image_path)) for scan in scans]
 
 
 def get_conversions_counter(conversion_plan: ConversionPlan, args: Args) -> DicomSeriesConversionsCounter:

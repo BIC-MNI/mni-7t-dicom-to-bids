@@ -1,13 +1,13 @@
 import json
-from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from mni_7t_dicom_to_bids.args import Args, SkipErrorsArg, SkipUnknownsArg
-from mni_7t_dicom_to_bids.convert_dicom_series import record_image_renames
-from mni_7t_dicom_to_bids.dataclass import ConversionResult, ConvertedScan
+from mni_7t_dicom_to_bids.convert_dicom_series import update_scan_paths
+from mni_7t_dicom_to_bids.dataclass import BidsSessionInfo, ConversionResult, ConvertedScan
+from mni_7t_dicom_to_bids.metadata.registration import register_scans
 from mni_7t_dicom_to_bids.patch_files import patch_file_path, patch_magnitude_counterparts, patch_singleton_runs
 from mni_7t_dicom_to_bids.pipeline import mni_7t_dicom_to_bids
 
@@ -198,10 +198,12 @@ def test_pipeline_records_final_paths_and_preserves_existing_metadata(
             write_scan(anat, old_phase, ['P'], '10:00:00'),
         ]
         renames = patch_magnitude_counterparts(scans, overwrite=True)
-        result = ConversionResult([replace(scan, image_path=renames.get(scan.image_path, scan.image_path))
-                                   for scan in scans], renames)
-        record_image_renames(result, patch_singleton_runs(result.scans, overwrite=True))
-        return result
+        scans = update_scan_paths(scans, renames)
+        register_scans(tmp_path, BidsSessionInfo('01', '01'), scans, renames)
+        renames = patch_singleton_runs(scans, overwrite=True)
+        scans = update_scan_paths(scans, renames)
+        register_scans(tmp_path, BidsSessionInfo('01', '01'), [], renames)
+        return ConversionResult(scans)
 
     monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.convert_dicom_series', fake_conversion)
     args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), True, False)

@@ -1,14 +1,19 @@
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
+from bic_util.bids.scans import BidsScansTsvFile
 
-from mni_7t_dicom_to_bids.dataclass import BidsSessionInfo, ConvertedScan
+from mni_7t_dicom_to_bids.args import Args, SkipErrorsArg, SkipUnknownsArg
+from mni_7t_dicom_to_bids.dataclass import BidsSessionInfo, ConvertedScan, DicomSeriesInfo
 from mni_7t_dicom_to_bids.dataset_files import add_static_dataset_files
 from mni_7t_dicom_to_bids.metadata.participants import update_participants_tsv
+from mni_7t_dicom_to_bids.metadata.registration import register_scans
 from mni_7t_dicom_to_bids.metadata.scanner import get_scanner
 from mni_7t_dicom_to_bids.metadata.scans import update_scans_tsv
 from mni_7t_dicom_to_bids.metadata.sessions import update_sessions_tsv
+from mni_7t_dicom_to_bids.pipeline import mni_7t_dicom_to_bids
 
 
 def test_converter_preserves_existing_metadata_and_is_idempotent(tmp_path: Path):
@@ -224,3 +229,111 @@ def test_scan_rename_merges_existing_destination_without_losing_custom_metadata(
         session / 'anat/old.nii.gz': target,
     })
     assert table.read_text() == 'filename\tnote\tquality\nanat/new.nii.gz\tkeep\tgood\n'
+
+
+@pytest.mark.parametrize('dataset_name', ['', 'derivatives/derived'])
+def test_registration_handles_renames_without_registering_scans(tmp_path: Path, dataset_name: str):
+    root = tmp_path / dataset_name
+    session = root / 'sub-01/ses-01'
+    session.mkdir(parents=True)
+    scans = session / 'sub-01_ses-01_scans.tsv'
+    scans.write_text('filename\tnote\nanat/old.nii.gz\tkeep\n')
+    ignore = root / '.bidsignore'
+    ignore.write_text(
+        '# custom\nsub-01/ses-01/anat/old.*\n'
+        'sub-01/ses-01/anat/old.nii.gz\nsub-01/ses-01/anat/old.json\n'
+    )
+
+    register_scans(root, BidsSessionInfo('01', '01'), [], {
+        session / 'anat/old.nii.gz': session / 'anat/new.nii.gz',
+    })
+
+    assert scans.read_text() == 'filename\tnote\nanat/new.nii.gz\tkeep\n'
+    assert ignore.read_text() == (
+        '# custom\nsub-01/ses-01/anat/old.*\n'
+        'sub-01/ses-01/anat/new.nii.gz\nsub-01/ses-01/anat/new.json\n'
+    )
+
+
+def test_registration_without_new_scans_does_not_create_a_scans_table(tmp_path: Path):
+    ignore = tmp_path / '.bidsignore'
+    ignore.write_text('sub-01/ses-01/anat/old.json\n')
+    session = tmp_path / 'sub-01/ses-01'
+    register_scans(tmp_path, BidsSessionInfo('01', '01'), [], {
+        session / 'anat/old.nii.gz': session / 'anat/new.nii.gz',
+    })
+    assert ignore.read_text() == 'sub-01/ses-01/anat/new.json\n'
+    assert not session.exists()
+
+
+def test_registration_ignores_empty_operations_and_renames_from_other_sessions_or_datasets(tmp_path: Path):
+    register_scans(tmp_path, BidsSessionInfo('01', '01'), [], {})
+    register_scans(tmp_path, BidsSessionInfo('01', '01'), [], {
+        tmp_path / 'sub-01/ses-02/anat/old.nii.gz': tmp_path / 'sub-01/ses-02/anat/new.nii.gz',
+        tmp_path / 'derivatives/derived/sub-01/ses-01/anat/old.nii.gz': (
+            tmp_path / 'derivatives/derived/sub-01/ses-01/anat/new.nii.gz'
+        ),
+    })
+    assert not list(tmp_path.rglob('*'))
+
+
+def test_pipeline_registers_each_operation_once_without_replaying_renames(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):
+    dictionary = tmp_path / 'dictionary.json'
+    dictionary.write_text(json.dumps({
+        'bids-version': '1.11.1', 'ignored-series': [], 'trim-series-suffixes': [],
+        'mappings': [
+            {'series': name, 'datatype': 'anat', 'filename': f'acq-{name}_T1w', 'bidsignore': True}
+            for name in ['first', 'second']
+        ],
+    }))
+    session = tmp_path / 'sub-01/ses-01'
+    session.mkdir(parents=True)
+    scans_path = session / 'sub-01_ses-01_scans.tsv'
+    scans_path.write_text(
+        'filename\tnote\nanat/sub-01_ses-01_acq-first_run-1_T1w.nii.gz\tkeep\n'
+    )
+
+    def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
+        (output_path / (filename + '.nii.gz')).write_bytes(b'image')
+        (output_path / (filename + '.json')).write_text(json.dumps({'ManufacturersModelName': 'MAGNETOM Terra'}))
+
+    # Observe actual metadata operations while keeping their filesystem behavior.
+    write_scans = Mock(wraps=update_scans_tsv)
+    table_writes: list[BidsScansTsvFile] = []
+    original_write = BidsScansTsvFile.write
+
+    def write_table(table: BidsScansTsvFile):
+        table_writes.append(table)
+        original_write(table)
+
+    monkeypatch.setattr(BidsScansTsvFile, 'write', write_table)
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.registration.update_scans_tsv', write_scans)
+    monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.check_dicom_to_niix', lambda: None)
+    monkeypatch.setattr('mni_7t_dicom_to_bids.pipeline.group_dicom_series', Mock(return_value=[
+        DicomSeriesInfo(name, index, []) for index, name in enumerate(['first', 'second'])
+    ]))
+    monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
+    args = Args(tmp_path, tmp_path, '01', '01', dictionary, SkipUnknownsArg(), SkipErrorsArg(), False, False)
+    mni_7t_dicom_to_bids(args)
+
+    assert write_scans.call_count == 4
+    assert len(table_writes) == 4
+    for index, name in enumerate(['first', 'second']):
+        provisional = session / f'anat/sub-01_ses-01_acq-{name}_run-1_T1w.nii.gz'
+        final = provisional.with_name(provisional.name.replace('_run-1', ''))
+        series_call, group_call = write_scans.call_args_list[index * 2:index * 2 + 2]
+        assert series_call.args[2] == [ConvertedScan(provisional, bidsignore=True)]
+        assert series_call.args[3] == {}
+        assert group_call.args[2] == []
+        assert group_call.args[3] == {provisional: final}
+        assert final.exists()
+    assert scans_path.read_text() == (
+        'filename\tnote\nanat/sub-01_ses-01_acq-first_T1w.nii.gz\tkeep\n'
+        'anat/sub-01_ses-01_acq-second_T1w.nii.gz\tn/a\n'
+    )
+    assert set(line for line in (tmp_path / '.bidsignore').read_text().splitlines() if line.startswith('sub-')) == {
+        f'sub-01/ses-01/anat/sub-01_ses-01_acq-{name}_T1w.{extension}'
+        for name in ['first', 'second'] for extension in ['nii.gz', 'json']
+    }

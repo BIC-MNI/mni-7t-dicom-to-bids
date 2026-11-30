@@ -27,6 +27,8 @@ After each acquisition group has finished converting:
 
 Renames include associated JSON sidecars and gradient files, and are reflected in `scans.tsv` while retaining existing custom metadata.
 
+Scan registration updates `scans.tsv` and exact-file `.bidsignore` entries together, using only the new scans and renames from the current operation. Acquisition-group cleanup updates renamed references without registering the scans again. Registration finishes at these boundaries; it is not repeated at the end of the study.
+
 ## Acquisition metadata
 
 | Condition | Processing |
