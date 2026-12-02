@@ -162,7 +162,7 @@
     {
       "series": ".*Romeo_Mask_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
-      "filename": "acq-megre07_rec-romeo_desc-phaseunwrap_mask",
+      "filename": "acq-megre07_rec-romeo_desc-mask_T2starw",
       "derivative": "romeo",
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
@@ -184,8 +184,6 @@
       "series": "Aspire_M_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
       "filename": "acq-megre07_rec-aspire_part-mag_MEGRE",
-      "bidsignore": "**/*_acq-megre07_rec-aspire*_part-mag_MEGRE.*",
-      "merge-images": true,
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire"]
@@ -195,8 +193,6 @@
       "series": "Aspire_P_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
       "filename": "acq-megre07_rec-aspire_part-phase_MEGRE",
-      "bidsignore": "**/*_acq-megre07_rec-aspire*_part-phase_MEGRE.*",
-      "merge-images": true,
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire"]
