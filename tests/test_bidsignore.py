@@ -104,7 +104,7 @@ def test_dictionary_bidsignore_is_strict_and_defaults_false(tmp_path: Path, valu
         assert load_dicom_dictionary(dictionary).mappings[0].bidsignore == (False if value is None else value)
 
 
-def test_default_dictionary_flags_only_swi_and_merged_megre():
+def test_default_dictionary_flags_only_clearswi():
     mappings = load_dicom_dictionary().mappings
     for mapping in mappings:
         if not mapping.bidsignore:
@@ -123,8 +123,6 @@ def test_default_dictionary_flags_only_swi_and_merged_megre():
         assert not fnmatchcase('sub-02/ses-03/anat/sub-02_ses-03_T1w.nii.gz', mapping.bidsignore)
     assert {mapping.filename for mapping in mappings if mapping.bidsignore} == {
         'acq-megre07_rec-CLEARSWI_swi',
-        'acq-megre07_rec-aspire_part-mag_MEGRE',
-        'acq-megre07_rec-aspire_part-phase_MEGRE',
     }
 
 
