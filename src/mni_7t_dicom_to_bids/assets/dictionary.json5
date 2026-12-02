@@ -151,8 +151,9 @@
     {
       "series": ".*Romeo_P_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
-      "filename": "acq-megre07_rec-romeo_desc-phaseunwrap_t2starw",
+      "filename": "acq-megre07_rec-romeo_desc-phaseunwrap_T2starw",
       "derivative": "romeo",
+      "sidecar": { "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire", "romeo"]
@@ -161,7 +162,7 @@
     {
       "series": ".*Romeo_Mask_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
-      "filename": "acq-megre07_rec-romeo_desc-mask_t2starw",
+      "filename": "acq-megre07_rec-romeo_desc-phaseunwrap_mask",
       "derivative": "romeo",
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
@@ -173,7 +174,7 @@
       "datatype": "anat",
       "filename": "acq-megre07_rec-romeo_desc-B0_t2starw",
       "derivative": "romeo",
-      "sidecar": { "Units": "Hz" },
+      "sidecar": { "Units": "Hz", "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire", "romeo"]
@@ -215,6 +216,7 @@
       "datatype": "anat",
       "filename": "acq-megre07_rec-aspire_desc-combined_T2starw",
       "derivative": "aspire",
+      "sidecar": { "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire"]
@@ -225,6 +227,7 @@
       "datatype": "anat",
       "filename": "acq-megre07_rec-aspire_desc-combinedsenscor_T2starw",
       "derivative": "aspire",
+      "sidecar": { "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
         "references": ["aspire"]
