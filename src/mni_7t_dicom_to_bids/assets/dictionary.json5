@@ -172,7 +172,7 @@
     {
       "series": ".*Romeo_B0_anat-T2star_acq-me_gre_0.*7iso_ASPIRE",
       "datatype": "anat",
-      "filename": "acq-megre07_rec-romeo_desc-B0_t2starw",
+      "filename": "acq-megre07_rec-romeo_desc-B0_T2starw",
       "derivative": "romeo",
       "sidecar": { "Units": "Hz", "SkullStripped": false },
       "credit": {
