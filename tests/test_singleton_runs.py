@@ -148,7 +148,7 @@ def test_single_series_gets_provisional_run():
     ('task-cloudy_run-{run}_bold_e1', 'task-cloudy_run-{run}_echo-1_bold'),
     ('acq-me_run-{run}_T2starw_e1', 'acq-me_run-{run}_echo-1_T2starw'),
     ('acq-mtw07_run-{run}_mt-on_MTR', 'acq-mtw07_mt-on_run-{run}_MTR'),
-    ('acq-aspire_run-{run}_T2starw', 'acq-aspire_run-{run}_T2starmap'),
+    ('acq-megre07_rec-aspire_run-{run}_T2starmap', 'acq-megre07_rec-aspire_run-{run}_T2starmap'),
 ])
 @pytest.mark.parametrize('run_count', [1, 2])
 def test_sequence_cleanup_preserves_runs_until_shared_pass(
@@ -338,7 +338,6 @@ def test_group_cleanup_updates_files_and_references_before_next_acquisition(
 @pytest.mark.parametrize('first, second', [
     ('acq-me_part-mag_MEGRE', 'acq-me_part-phase_MEGRE'),
     ('acq-me_echo-1_T2starw', 'acq-me_echo-2_T2starw'),
-    ('acq-aspire_T2starw', 'acq-aspire_echo-2_T2starmap'),
     ('acq-anat_TB1TFL', 'acq-sfam_echo-2_TB1TFL'),
 ])
 def test_cleanup_waits_for_related_mappings_and_preserves_plan_order(

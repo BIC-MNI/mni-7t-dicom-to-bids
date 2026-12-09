@@ -245,14 +245,6 @@ def get_patched_bids_name(file_name: str) -> BidsName:
         bids_name.remove('ph')
         bids_name.add('part', 'phase')
 
-    # Replace standalone 'T2starw' with 'T2starmap'.
-    if (bids_name.has_value('acq', 'aspire') and bids_name.has('T2starw')
-        and not bids_name.has('echo') and not bids_name.has('desc')
-        and not bids_name.has('part') and not bids_name.has('rec')
-    ):
-        bids_name.remove('T2starw')
-        bids_name.add('T2starmap')
-
     # Identify the second 7T DWI series as phase, retaining its provisional run for pairing.
     # Pairing aligns runs after each series; singleton removal waits for the acquisition group.
     if bids_name.has('dwi') and bids_name.has_value('run', '2'):
