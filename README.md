@@ -56,47 +56,6 @@ To also the recommended version of the BIDS validator, use the `validator` extra
 pip install "mni_7t_dicom_to_bids[validator] @ git+https://github.com/bic-mni/mni-7t-dicom-to-bids"
 ```
 
-## Scan metadata
-
-See [processing on top of dcm2niix](./docs/Processings.md) for the built-in filename corrections, file cleanup, and metadata updates.
-
-Before magnitude/phase pairing, images whose final JSON sidecar has `Units: Hz` lose any `part-phase`
-label. This applies whether the units came from dcm2niix or a dictionary override.
-
-After conversion, magnitude images with matching `part-phase` images receive `part-mag` in their
-filenames. Components are paired by directory, filename entities other than `part`/`run`, and the JSON
-sidecar's `AcquisitionTime`. The phase image takes the magnitude image's run label; repeated acquisitions
-retain separate magnitude run labels. When acquisition time is missing, run labels must also match.
-Ambiguous pairs raise an error.
-
-Magnitude is identified by `M` in `ImageType`. Siemens DWI sidecars can omit `M`/`P`; an unlabeled `dwi`
-image with `DIFFUSION` in `ImageType` is also accepted when it has a matching `part-phase` counterpart.
-Magnitude-only images keep their filenames. Renames include sidecars and gradient files and are
-reflected in `scans.tsv`, retaining existing custom metadata.
-
-After frequency-map correction and magnitude/phase pairing, singleton `run` labels are removed.
-Conversion assigns provisional run numbers to every mapped series; echo images, MTR, T2* maps,
-and DWI all use this final cleanup instead of removing runs during individual series conversion.
-DWI phase identification and TB1TFL anat/sfam pair decoding retain provisional runs for that cleanup.
-Acquisition groups share a directory and all filename entities other than `run`, `part`, and `echo`
-(ignoring the image extension). A group with only one distinct run label loses that label across
-all components and echoes; groups with multiple runs retain their labels, including gaps in numbering
-and incomplete component/echo sets. Existing images in affected groups participate in this check and
-are renamed consistently; unrelated groups are left alone. Existing runless destinations use the
-normal overwrite checks. Sidecars, gradients, and `scans.tsv` follow the final filenames.
-
-The subject-level `sub-<label>_sessions.tsv` includes a `scanner` column, documented
-in a dataset-root `sessions.json`, for both raw and derivative datasets.
-
-Scanners are identified during post-processing from each scan's JSON sidecar:
-
-| ManufacturersModelName | SoftwareVersions | scanner |
-|---|---|---|
-| `MAGNETOM Terra` | Any | `Siemens Terra 7T` |
-| `MAGNETOM Terra.X` | Any | `Siemens Terra.X 7T` |
-| `Investigational_Device_7T` | `syngo MR E12` | `Siemens Terra 7T` |
-| Otherwise (including missing metadata) | | `n/a`, with a warning |
-
 ## Target software version
 
 | **Software**       | **Version**     |
@@ -119,10 +78,14 @@ See the [configuration documentation](./docs/Configuration.md) for more informat
 
 This converter can be used with any DICOM to BIDS dictionary, but comes with a default dictionary aimed at the MNI BIC MRI acquisitions. See the the [default DICOM to BIDS dictionary documentation](./docs/Dictionary.md) for more information.
 
+## Processing and metadata
+
+This converter performs various built-in filename corrections, file cleanup, acquisition metadata updates, and dataset metadata insertion, on top of `dcm2niix`. See the [processing documentation](./docs/Processings.md) for more information.
+
 ## Compilation
 
 This converter can be compiled and distributed as an executable using PyInstaller. See the
-[`Compilation documentation`](./docs/Compilation.md) for more information.
+[`compilation documentation`](./docs/Compilation.md) for more information.
 
 ## Related repositories
 

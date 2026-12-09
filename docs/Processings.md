@@ -1,63 +1,67 @@
-# Processing on top of dcm2niix
+# Processing
 
-The converter applies the following built-in processing to mapped BIDS acquisitions after running dcm2niix. Unknown series converted outside the BIDS dataset do not receive these corrections.
+## File renamings and deletions
 
-## Filenames and file cleanup
-
-| Condition | Processing |
-|-----------|------------|
-| dcm2niix adds an `eN` component (a single digit). | Replace it with `echo-N`. |
-| dcm2niix adds a `ph` component. | Replace it with `part-phase`. |
-| An `acq-aspire_T2starw` image has no `echo`, `desc`, `part`, or `rec` entity. | Replace the `T2starw` suffix with `T2starmap`. |
-| A `dwi` image has provisional `run-2`. | Identify it as `part-phase`, before magnitude/phase pairing. This is a built-in assumption about the ordering of the 7T DWI series. |
-| An image has the `TB1TFL` suffix. | Decode alternating series into `acq-anat` (odd provisional runs) and `acq-sfam` (even provisional runs). Each pair shares a provisional run number: series 1/2 become run 1, series 3/4 become run 2, and so on. |
-| A `.bval` or `.bvec` file has the `MP2RAGE` suffix. | Delete the file. |
-| A filename contains a standalone `ROI1` component. | Delete the file. |
-
-After each mapped series, the converter removes `part-phase` from frequency maps whose final JSON sidecar has `Units: Hz`. This happens after dictionary sidecar overrides, in the temporary output directory before checking destination collisions and publishing files.
-
-After each successfully converted mapped series:
-
-- **Magnitude/phase pairing:** add `part-mag` to magnitude counterparts and give the phase image the magnitude image's run label. Pairing uses the directory, filename entities other than `part` and `run`, and `AcquisitionTime`. If acquisition time is missing, run labels must also match. Ambiguous pairs raise an error. Magnitude is identified by `M` in `ImageType`; DWI images containing `DIFFUSION` but no `P` are also accepted as magnitude counterparts. Unpaired magnitude images keep their filenames. Pairing searches affected filename groups in the output directory, including files from earlier invocations, and works in either component order. Already paired images remain candidates so later ambiguities are detected. `--overwrite` permits overwriting rename destinations but does not resolve ambiguous pairs. Matching uses the current files on disk without distinguishing when they were converted; reconverting an already paired dataset can therefore require removing previous outputs first. Pairing errors stop conversion.
-- **Scan registration:** record the new scans and update renamed paths in `scans.tsv` and exact-file `.bidsignore` entries before starting the next series.
-
-After each acquisition group has finished converting:
-
-- **Singleton runs:** remove `run` when an acquisition group has only one distinct run label across all components and echoes. Groups share a directory and filename entities other than `run`, `part`, and `echo`. Existing images in affected groups participate in this check. Groups with multiple runs retain their labels, including gaps in numbering. Related dictionary mappings (including separate magnitude/phase or echo entries and normalized filename aliases) finish together before cleanup. Plan order is preserved; any intervening acquisitions also wait for that boundary. Final paths are registered in `scans.tsv` and exact-file `.bidsignore` entries before the next group starts. Interrupting an unfinished group leaves its provisional run labels in place.
-
-Renames include associated JSON sidecars and gradient files, and are reflected in `scans.tsv` while retaining existing custom metadata.
-
-Scan registration updates `scans.tsv` and exact-file `.bidsignore` entries together, using only the new scans and renames from the current operation. Acquisition-group cleanup updates renamed references without registering the scans again. Registration finishes at these boundaries; it is not repeated at the end of the study.
-
-## Acquisition metadata
+The converter applies the following renames and deletions to the generated files after conversion by `dcm2niix`:
 
 | Condition | Processing |
 |-----------|------------|
-| An image has `part-phase`. | Set `Units` to `rad` if the JSON sidecar does not already specify units. |
-| A filename has a `task` entity. | Set `TaskName` to its value. |
-| A filename has `acq-neuromelaninMTw`. | Read `MTFlipAngle` from `sWipMemBlock.adFree[2]` in the Siemens CSA header, when available. |
-| An image has the `MP2RAGE` suffix. | Populate missing `RepetitionTimePreparation`, `RepetitionTimeExcitation`, `SlicesPerSlab`, and `NumberShots` as described below. |
+| A file has an `eN` component in its name | Replace it with the `echo-N` entity  |
+| A file has a `ph` component in its name | Replace it with the `part-phase` entity |
+| A file has the `TB1TFL` suffix | Divide series into `acq-anat` (odd runs) and `acq-sfam` (even runs), updating runs accordingly |
+| A file has no `part-mag` entity, a `part-phase` equivalent, and `ImageType: [..., M]` in its JSON sidecar | Add the `part-mag` entity |
+| A `dwi` file has the `run-2` entity | Replace the `run` entity with `part-phase`, updating runs accordingly |
+| A `part-phase` file has `"Units": "Hz"` in its JSON sidecar | Remove the `part-phase` entity |
+| An acquisition has a single `run` entity | Remove the `run` entity |
+| A `.bval` or `.bvec` file has the `MP2RAGE` suffix | Delete the file |
+| A filename contains a standalone `ROI1` component | Delete the file |
 
-For MP2RAGE, existing values of these four fields are preserved. Missing values are obtained as follows:
+## File sidecar metadata
 
-| Field | Source |
-|-------|--------|
-| `RepetitionTimePreparation` | The sidecar's `RepetitionTime`. |
-| `RepetitionTimeExcitation` | A built-in lookup by `ProtocolName`, and for some protocols `EchoTime`; only recognized protocols are supported. |
-| `SlicesPerSlab` | `sKSpace.lImagesPerSlab` in the Siemens CSA header. |
-| `NumberShots` | `[SlicesPerSlab × (PartialFourier − 0.5), SlicesPerSlab × 0.5]`, using the sidecar's `PartialFourier`. |
+The converter adds attributes to the generated JSON sidecars after conversion by `dcm2niix` if they are not already present:
 
-Missing or unrecognized MP2RAGE source values produce warnings, and the corresponding fields remain unset. Dictionary `sidecar` overrides are applied after these metadata corrections.
+| BIDS entity or suffix | Attribute | Value |
+|-----------------------|-----------|-------|
+| `part-phase` | `Units` | `rad` |
+| `task-X` | `TaskName` | The file name task |
+| `acq-neuromelaninMTw` | `MTFlipAngle` | `sWipMemBlock.adFree[2]` in the Siemens CSA header |
+| `MP2RAGE` | `RepetitionTimePreparation` | The sidecar's `RepetitionTime` |
+| `MP2RAGE` | `RepetitionTimeExcitation` | A built-in dictionary lookup using the sidecar's `ProtocolName` and `EchoTime` |
+| `MP2RAGE` | `SlicesPerSlab` | `sKSpace.lImagesPerSlab` in the Siemens CSA header |
+| `MP2RAGE` | `NumberShots` | `[SlicesPerSlab × (PartialFourier − 0.5), SlicesPerSlab × 0.5]` using the sidecar's `PartialFourier` |
 
 ## Dataset metadata
 
-The converter also maintains metadata for successfully converted scans in each affected raw or derivative dataset:
+When `--dataset-files` is active, the converter creates or updates the following files:
 
-- Add the subject to `participants.tsv`, preserving existing rows and columns.
-- Register final image paths in the session's `scans.tsv`.
-- Update the subject's `sessions.tsv` with scanner information from registered scans, and write the column definition to `sessions.json`. Unrecognized scanners are recorded as `n/a`, with a warning; multiple scanner values are sorted and comma-separated. See the [scanner identification table](../README.md#scan-metadata).
-- Create or update `dataset_description.json` with the target BIDS version and converter/dcm2niix provenance in `GeneratedBy`, preserving unrelated metadata. A conflicting existing BIDS version raises an error before conversion.
+### `dataset_description.json`
 
-When auxiliary dataset files are enabled, the converter also initializes `.bidsignore` from its packaged template, merges participant column definitions into `participants.json`, and updates `participants_7t_to_bids.tsv` with scan counts and conversion information.
+The converter updates the `dataset_description.json` file with the target BIDS version and converter/dcm2niix provenance in `GeneratedBy`, preserving unrelated metadata.
 
-Dictionary-controlled operations, such as merging images, adding credits, selecting derivative datasets, and adding acquisition-specific ignore rules or sidecar values, are described in [Configuration](./Configuration.md).
+### `.bidsignore`
+
+The converter updates the `.bidsignore` file with the default template and configured entries from the dictionary when these entries are present in the converted data.
+
+### `participants.tsv` and `participants.json`
+
+The converter updates the `participants.tsv` file with new subjects, preserving existing metadata if present.
+
+### `sessions.tsv` and `sessions.json`
+
+The converter updates the subject-level `sessions.tsv` file with new sessions and a `scanner` column derived from registered scans.
+
+Scanners are identified from each scan's JSON sidecar:
+
+| `ManufacturersModelName` | `SoftwareVersions` | scanner |
+|---|---|---|
+| `MAGNETOM Terra` | Any | `Siemens Terra 7T` |
+| `MAGNETOM Terra.X` | Any | `Siemens Terra.X 7T` |
+| `Investigational_Device_7T` | `syngo MR E12` | `Siemens Terra 7T` |
+
+### `scans.tsv`
+
+The converter updates the session-level `scans.tsv` file with new scans and updating file paths after renames, preserving existing metadata if present.
+
+### `participants_7t_to_bids.tsv`
+
+The converter updates `participants_7t_to_bids.tsv` with scan counts and conversion information.
