@@ -50,7 +50,7 @@ echo index starting at 1; `part-Y` denotes `part-mag` or `part-phase` when avail
 
 | **N** | **7T Terra Siemens acquisition pattern** | **BIDS** | **Directory** |
 |:-----:|:------------------------------------------|:---------|:-------------:|
-| 1 | `*Romeo_P_anat-T2star_acq-me_gre_0*7iso_ASPIRE` | `acq-megre07_rec-romeo_echo-X_part-phase_desc-phaseunwrap_T2starw` | `romeo` |
+| 1 | `*Romeo_P_anat-T2star_acq-me_gre_0*7iso_ASPIRE` | `acq-megre07_rec-romeo_echo-X_desc-phaseunwrap_T2starw` | `romeo` |
 | 2 | `*Romeo_Mask_anat-T2star_acq-me_gre_0*7iso_ASPIRE` | `acq-megre07_rec-romeo_desc-mask_T2starw` | `romeo` |
 | 3 | `*Romeo_B0_anat-T2star_acq-me_gre_0*7iso_ASPIRE` | `acq-megre07_rec-romeo_desc-B0_T2starw` | `romeo` |
 | 4 | `*EchoCombined_anat-T2star_acq-me_gre_0*7iso_ASPIRE` | `acq-megre07_rec-aspire_desc-combined_T2starw` | `aspire` |

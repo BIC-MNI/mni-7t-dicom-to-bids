@@ -15,37 +15,40 @@ from mni_7t_dicom_to_bids.dataclass import (
     PlannedAcquisition,
     PlannedDicomSeries,
 )
-from mni_7t_dicom_to_bids.patch_files import patch_file_paths_from_metadata
+from mni_7t_dicom_to_bids.patch_files import patch_phase_part
 from mni_7t_dicom_to_bids.pipeline import mni_7t_dicom_to_bids
 
 
+@pytest.mark.parametrize('units', ['rad', 'Hz'])
 @pytest.mark.parametrize('extension', ['nii', 'nii.gz'])
-def test_frequency_map_renames_image_and_sidecar(tmp_path: Path, extension: str):
+def test_configured_removal_renames_image_and_sidecar(tmp_path: Path, extension: str, units: str):
     image = tmp_path / f'sub-01_part-phase_desc-frequency_T2starw.{extension}'
     sidecar = tmp_path / 'sub-01_part-phase_desc-frequency_T2starw.json'
     image.write_bytes(b'image')
-    metadata = {'Units': 'Hz', 'ImageType': ['P'], 'note': 'keep'}
+    metadata = {'Units': units, 'ImageType': ['P'], 'note': 'keep'}
     sidecar.write_text(json.dumps(metadata))
     target = tmp_path / f'sub-01_desc-frequency_T2starw.{extension}'
 
-    assert patch_file_paths_from_metadata(tmp_path) == {image: target}
+    assert patch_phase_part(tmp_path, remove_phase_part=True) == {image: target}
     assert target.read_bytes() == b'image'
     assert json.loads((tmp_path / 'sub-01_desc-frequency_T2starw.json').read_text()) == metadata
     assert not image.exists() and not sidecar.exists()
-    assert patch_file_paths_from_metadata(tmp_path) == {}
+    assert patch_phase_part(tmp_path, remove_phase_part=True) == {}
 
 
-@pytest.mark.parametrize('part, units', [('phase', 'rad'), ('phase', 'arbitrary'), ('phase', None), ('mag', 'Hz')])
-def test_other_components_and_units_are_unchanged(tmp_path: Path, part: str, units: str | None):
+@pytest.mark.parametrize(
+    'part, units', [('phase', 'Hz'), ('phase', 'rad'), ('phase', 'arbitrary'), ('phase', None), ('mag', 'Hz')],
+)
+def test_units_do_not_trigger_phase_removal(tmp_path: Path, part: str, units: str | None):
     image = tmp_path / f'sub-01_part-{part}_T2starw.nii.gz'
     image.write_bytes(b'image')
     sidecar = tmp_path / f'sub-01_part-{part}_T2starw.json'
     sidecar.write_text(json.dumps({'Units': units} if units is not None else {}))
-    assert patch_file_paths_from_metadata(tmp_path) == {}
+    assert patch_phase_part(tmp_path) == {}
     assert image.exists() and sidecar.exists()
 
 
-def test_frequency_map_respects_overwrite(tmp_path: Path):
+def test_configured_removal_respects_overwrite(tmp_path: Path):
     image = tmp_path / 'sub-01_part-phase_T2starw.nii.gz'
     image.write_bytes(b'new')
     sidecar = tmp_path / 'sub-01_part-phase_T2starw.json'
@@ -53,20 +56,21 @@ def test_frequency_map_respects_overwrite(tmp_path: Path):
     target = tmp_path / 'sub-01_T2starw.nii.gz'
     target.write_bytes(b'old')
     with pytest.raises(Exception, match='Files already exist'):
-        patch_file_paths_from_metadata(tmp_path)
+        patch_phase_part(tmp_path, remove_phase_part=True)
     assert image.exists() and sidecar.exists()
     assert target.read_bytes() == b'old'
-    patch_file_paths_from_metadata(tmp_path, overwrite=True)
+    patch_phase_part(tmp_path, overwrite=True, remove_phase_part=True)
     assert target.read_bytes() == b'new'
 
 
 @pytest.mark.parametrize('units_from_override', [False, True])
-def test_pipeline_corrects_final_units_before_pairing_and_retains_scan_metadata(
+def test_pipeline_removes_configured_phase_before_pairing_and_retains_scan_metadata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, units_from_override: bool
 ):
     dictionary = tmp_path / 'dictionary.json'
     frequency_mapping: dict[str, object] = {
         'series': 'frequency', 'datatype': 'anat', 'filename': 'desc-frequency_T2starw',
+        'remove-phase-part': True,
     }
     if units_from_override:
         frequency_mapping['sidecar'] = {'Units': 'Hz'}
@@ -145,7 +149,7 @@ def test_series_checks_corrected_destination_before_publishing(
     monkeypatch.setattr('mni_7t_dicom_to_bids.convert_dicom_series.run_dicom_to_niix', fake_niix)
     plan = ConversionPlan(acquisitions=[PlannedAcquisition(
         bids=BidsAcquisitionInfo(dataset=RAW_BIDS_DATASET, scan_type='anat', file_name='desc-frequency_T2starw'),
-        series=[PlannedDicomSeries(DicomSeriesInfo('frequency', 1, []))],
+        series=[PlannedDicomSeries(DicomSeriesInfo('frequency', 1, []), remove_phase_part=True)],
     )])
     args = Args(tmp_path, tmp_path, '01', '01', None, SkipUnknownsArg(), SkipErrorsArg(), overwrite, False)
     result = convert_dicom_series(BidsSessionInfo('01', '01'), plan, args)

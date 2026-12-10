@@ -36,6 +36,7 @@ class MappingConfig(DictionaryConfigModel):
     datatype: Literal['anat', 'dwi', 'fmap', 'func']
     filename: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]+\Z')]
     merge_images: bool = Field(default=False, alias='merge-images')
+    remove_phase_part: bool = Field(default=False, alias='remove-phase-part')
     bidsignore: bool | Annotated[str, Field(min_length=1, pattern=r'^[^\r\n]+\Z')] = False
     derivative: NonEmptyString | None = None
     sidecar: dict[str, JsonValue] = Field(default_factory=dict[str, JsonValue])

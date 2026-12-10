@@ -36,6 +36,7 @@ class SeriesMapping:
     sidecar: dict[str, object] = field(default_factory=dict[str, object])
     credit: SequenceCredit | None = None
     bidsignore: bool | str = False
+    remove_phase_part: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,7 @@ def _parse_dicom_dictionary(
             datatype=mapping.datatype,
             filename=mapping.filename,
             merge_images=mapping.merge_images,
+            remove_phase_part=mapping.remove_phase_part,
             bidsignore=mapping.bidsignore,
             dataset=dataset,
             sidecar=dict(mapping.sidecar),

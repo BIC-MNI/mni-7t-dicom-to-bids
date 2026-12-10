@@ -11,7 +11,6 @@ The converter applies the following renames and deletions to the generated files
 | A file has the `TB1TFL` suffix | Divide series into `acq-anat` (odd runs) and `acq-sfam` (even runs), updating runs accordingly |
 | A file has no `part-mag` entity, a `part-phase` equivalent, and `ImageType: [..., M]` in its JSON sidecar | Add the `part-mag` entity |
 | A `dwi` file has the `run-2` entity | Replace the `run` entity with `part-phase`, updating runs accordingly |
-| A `part-phase` file has `"Units": "Hz"` in its JSON sidecar | Remove the `part-phase` entity |
 | An acquisition has a single `run` entity | Remove the `run` entity |
 | A `.bval` or `.bvec` file has the `MP2RAGE` suffix | Delete the file |
 | A filename contains a standalone `ROI1` component | Delete the file |

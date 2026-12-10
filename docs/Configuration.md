@@ -85,6 +85,7 @@ Each entry in `mappings` accepts the following attributes.
 | `merge-images` | boolean | `false` | Whether to merge the produced images in a single file using `dcm2niix` `-m y` argument. Echo times of multi-echo series are appropriately registered in the JSON sidecar. |
 | `bidsignore` | boolean or string | `false` | Whether to include the acquisition outputs to the dataset's `.bidsignore` file. `false` adds nothing. `true` appends the output acquisition file paths to the `.bidsignore` file. A string is interpreted as a pattern that is appended to the `.bidsignore` file if not already present, for example `"**/*_desc-example_*.*"`. |
 | `sidecar` | object | `{}` | Metadata to add or replace in the output JSON sidecar. |
+| `remove-phase-part` | boolean | `false` | Whether to remove the `part-phase` entity from output filenames. |
 | `derivative` | string or null | `null` | Move the acquisition to a derivative dataset from the [derivatives](#derivatives) section. |
 | `credit` | [credit object](#credits) or null | `null` | Sequence attribution and citations. |
 

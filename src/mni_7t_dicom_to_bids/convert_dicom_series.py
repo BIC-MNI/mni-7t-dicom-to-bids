@@ -243,6 +243,7 @@ def convert_bids_dicom_series(
         dicom_series,
         merge_images=planned_series.merge_images,
         sidecar=sidecar,
+        remove_phase_part=planned_series.remove_phase_part,
     )
 
     renamed_images.update({

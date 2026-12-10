@@ -40,6 +40,7 @@ def create_conversion_plan(
                 PlannedDicomSeries(
                     source=dicom_series,
                     merge_images=series_mapping.merge_images,
+                    remove_phase_part=series_mapping.remove_phase_part,
                     bidsignore=series_mapping.bidsignore,
                     sidecar=series_mapping.sidecar,
                     credit=series_mapping.credit,

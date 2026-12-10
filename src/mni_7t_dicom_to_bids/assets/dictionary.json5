@@ -153,6 +153,7 @@
       "datatype": "anat",
       "filename": "acq-megre07_rec-romeo_desc-phaseunwrap_T2starw",
       "derivative": "romeo",
+      "remove-phase-part": true,
       "sidecar": { "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",
@@ -174,6 +175,7 @@
       "datatype": "anat",
       "filename": "acq-megre07_rec-romeo_desc-B0_T2starw",
       "derivative": "romeo",
+      "remove-phase-part": true,
       "sidecar": { "Units": "Hz", "SkullStripped": false },
       "credit": {
         "acknowledgement": "Multi-echo GRE: C2P from Simon Robinson, Vienna.",

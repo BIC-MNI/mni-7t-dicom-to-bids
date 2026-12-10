@@ -141,6 +141,7 @@ class PlannedDicomSeries:
 
     credit: SequenceCredit | None = field(default=None, compare=False)
     bidsignore: bool | str = field(default=False, compare=False)
+    remove_phase_part: bool = False
 
 
 @dataclass

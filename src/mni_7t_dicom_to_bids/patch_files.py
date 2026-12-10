@@ -65,10 +65,15 @@ def get_magnitude_phase_key(path: Path) -> tuple[tuple[Path, str, str | None], b
     return (path.parent, str(name), acquisition_time), part == 'phase'
 
 
-def patch_file_paths_from_metadata(acquisition_dir_path: Path, *, overwrite: bool = False) -> dict[Path, Path]:
+def patch_phase_part(
+    acquisition_dir_path: Path, *, overwrite: bool = False, remove_phase_part: bool = False,
+) -> dict[Path, Path]:
     """
-    Correct series filenames using finalized sidecars, returning image renames.
+    Remove the phase entity when configured, returning image renames.
     """
+
+    if not remove_phase_part:
+        return {}
 
     renamed_images = {}
     for path in acquisition_dir_path.iterdir():
@@ -79,12 +84,8 @@ def patch_file_paths_from_metadata(acquisition_dir_path: Path, *, overwrite: boo
         if not name.has_value('part', 'phase'):
             continue
 
-        json_path = path.with_name(path.name.removesuffix('.gz')).with_suffix('.json')
-        with json_path.open() as file:
-            metadata: dict[str, object] = json.load(file)
-        if metadata.get('Units') == 'Hz':
-            name.remove('part')
-            renamed_images[path] = path.with_name(str(name))
+        name.remove('part')
+        renamed_images[path] = path.with_name(str(name))
 
     rename_image_files(renamed_images, overwrite=overwrite)
     return renamed_images
@@ -187,13 +188,14 @@ def patch_files(
     *,
     merge_images: bool = False,
     sidecar: dict[str, object] | None = None,
+    remove_phase_part: bool = False,
 ):
     """
     Patch the output BIDS files with the following:
     - Rename files to match the MNI 7T BIDS naming.
     - Delete superfluous files.
     - Add missing information to the JSON sidecar file.
-    - Finalize filenames using sidecar metadata and return image renames.
+    - Apply configured phase entity removal and return image renames.
     """
 
     for file_path in acquisition_dir_path.iterdir():
@@ -201,8 +203,8 @@ def patch_files(
 
     patch_sidecar_metadata(acquisition_dir_path, dicom_series, merge_images=merge_images, sidecar=sidecar)
 
-    # Units must include sidecar overrides before frequency maps receive their final names.
-    return patch_file_paths_from_metadata(acquisition_dir_path)
+    # Infer phase metadata and apply sidecar overrides before removing the phase entity.
+    return patch_phase_part(acquisition_dir_path, remove_phase_part=remove_phase_part)
 
 
 def patch_file_path(file_path: Path):
