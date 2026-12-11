@@ -1,5 +1,13 @@
 # MNI 7T DICOM to BIDS converter
 
+[![version](https://img.shields.io/github/v/tag/BIC-MNI/mni-7t-dicom-to-bids)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids)
+[![GHCR Version](https://img.shields.io/github/v/release/BIC-MNI/mni-7t-dicom-to-bids?label=GHCR%20version&color=blue)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids/pkgs/container/mni-7t-dicom-to-bids)
+[![GHCR](https://img.shields.io/badge/container-GHCR-blue?logo=docker)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids/pkgs/container/mni-7t-dicom-to-bids)
+[![License: GPL v3](https://img.shields.io/github/license/BIC-MNI/mni-7t-dicom-to-bids?color=blue)](https://www.gnu.org/licenses/gpl-3.0)
+[![GitHub issues](https://img.shields.io/github/issues/BIC-MNI/mni-7t-dicom-to-bids)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids/issues)
+[![GitHub pull requests](https://img.shields.io/github/issues-pr/BIC-MNI/mni-7t-dicom-to-bids)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids/pulls)
+[![GitHub stars](https://img.shields.io/github/stars/BIC-MNI/mni-7t-dicom-to-bids.svg?style=flat&label=⭐%EF%B8%8F%20stars&color=brightgreen)](https://github.com/BIC-MNI/mni-7t-dicom-to-bids/stargazers)
+
 This project is the MNI 7T DICOM to BIDS converter, which is used at the Montreal Neurological Institute-Hospital to convert 7 Tesla DICOM scans to BIDS.
 
 ## Contributing
