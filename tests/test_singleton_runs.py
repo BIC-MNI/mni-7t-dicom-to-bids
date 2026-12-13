@@ -223,6 +223,7 @@ def test_tb1tfl_pair_decoding_defers_singleton_cleanup(tmp_path: Path, pair_coun
 def test_pipeline_preserves_metadata_through_pairing_and_cleanup_of_existing_echo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contrast: str
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     session = tmp_path / 'sub-01/ses-01'
     directory = session / 'func'
     prefix = 'sub-01_ses-01_task-rest'
@@ -275,6 +276,7 @@ def test_pipeline_preserves_metadata_through_pairing_and_cleanup_of_existing_ech
 def test_group_cleanup_updates_files_and_references_before_next_acquisition(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_count: int, dataset: BidsDatasetInfo,
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     root = tmp_path / 'derivatives/derived' if dataset.is_derivative else tmp_path
     session = root / 'sub-01/ses-01'
     directory = session / 'anat'
@@ -343,6 +345,7 @@ def test_group_cleanup_updates_files_and_references_before_next_acquisition(
 def test_cleanup_waits_for_related_mappings_and_preserves_plan_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str, second: str,
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     session = BidsSessionInfo('01', '01')
     filenames = [first, 'acq-between_T1w', second, 'acq-last_T2w']
     expected_calls = [get_bids_acquisition_file_name(session, filename, 1) for filename in filenames]
@@ -379,6 +382,8 @@ def test_cleanup_waits_for_related_mappings_and_preserves_plan_order(
 def test_failed_series_and_interrupted_groups_keep_consistent_run_labels(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupted: bool,
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
+
     def fake_niix(dicom_path: Path, output_path: Path, filename: str, args: object, **kwargs: object):
         if '_run-2_' in filename:
             if interrupted:

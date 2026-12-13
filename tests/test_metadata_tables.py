@@ -280,6 +280,7 @@ def test_registration_ignores_empty_operations_and_renames_from_other_sessions_o
 def test_pipeline_registers_each_operation_once_without_replaying_renames(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     dictionary = tmp_path / 'dictionary.json'
     dictionary.write_text(json.dumps({
         'bids-version': '1.11.1', 'ignored-series': [], 'trim-series-suffixes': [],

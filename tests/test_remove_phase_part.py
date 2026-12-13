@@ -41,6 +41,7 @@ def test_remove_phase_part_preserves_other_parts(tmp_path: Path, part: str | Non
 def test_default_romeo_conversion_removes_phase_after_metadata_and_registers_echoes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     sources = [
         DicomSeriesInfo(f'{prefix}_anat-T2star_acq-me_gre_0.7iso_ASPIRE', index, [])
         for index, prefix in enumerate(['Romeo_P', 'Romeo_B0', 'Romeo_Mask', 'Aspire_P'])
@@ -89,7 +90,10 @@ def test_default_romeo_conversion_removes_phase_after_metadata_and_registers_ech
         assert all(json.loads(path.read_text())['Units'] == 'rad' for path in raw.glob('*.json'))
 
 
-def test_phase_removal_preserves_inferred_units_without_sidecar_override(tmp_path: Path):
+def test_phase_removal_preserves_inferred_units_without_sidecar_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     stem = 'sub-01_T2starw_ph'
     (tmp_path / (stem + '.nii.gz')).write_bytes(b'image')
     (tmp_path / (stem + '.json')).write_text('{"ImageType": ["P"]}')

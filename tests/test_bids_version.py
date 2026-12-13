@@ -112,6 +112,7 @@ def test_patching_rejects_conflicts_without_overwriting_description(tmp_path: Pa
 def test_pipeline_passes_dictionary_version_to_raw_and_derivative_descriptions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     dictionary = replace(load_dicom_dictionary(), bids_version='1.10.0')
     for mapping in dictionary.mappings:
         if mapping.dataset.dataset_description is not None:

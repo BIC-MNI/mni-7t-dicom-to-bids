@@ -43,6 +43,8 @@ def patch_sidecar_metadata(
     else:
         merged_echo_times = None
 
+    reference_amplitude = get_reference_amplitude(dicom_series)
+
     for json_path in acquisition_path.rglob('*.json'):
         bids_name = BidsName.from_string(json_path.name)
         metadata: dict[str, object] = {}
@@ -59,6 +61,12 @@ def patch_sidecar_metadata(
             mt_flip_angle = get_mt_flip_angle(dicom_series)
             if mt_flip_angle is not None:
                 metadata['MTFlipAngle'] = mt_flip_angle
+
+            if reference_amplitude is not None:
+                with json_path.open() as file:
+                    existing_metadata: dict[str, object] = json.load(file)
+                if 'ReferenceAmplitude' not in existing_metadata:
+                    metadata['ReferenceAmplitude'] = reference_amplitude
 
         if bids_name.has('task'):
             task_name = bids_name.get('task')
@@ -110,6 +118,31 @@ def get_merged_echo_times(dicom_series: DicomSeriesInfo) -> list[float] | None:
         return None
 
     return [echo_times_by_number[echo_number] for echo_number in sorted(echo_times_by_number)]
+
+
+def get_reference_amplitude(dicom_series: DicomSeriesInfo) -> float | None:
+    """
+    Get the first nucleus's reference amplitude from the Siemens CSA header, when present.
+    """
+
+    csa_header = get_siemens_csa_header(dicom_series)
+    if csa_header is None:
+        return None
+
+    match = re.search(r'(?m)^\s*sTXSPEC\.asNucleusInfo\[0\]\.flReferenceAmplitude\s*=\s*([^\r\n]+)', csa_header)
+    if match is None:
+        return None
+
+    try:
+        value = float(match[1])
+    except ValueError:
+        value = math.nan
+
+    if not math.isfinite(value):
+        print_warning(f"Expected finite numeric reference amplitude but found value '{match[1]}'.")
+        return None
+
+    return value
 
 
 def get_mt_flip_angle(dicom_series: DicomSeriesInfo) -> float | None:

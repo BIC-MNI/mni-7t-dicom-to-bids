@@ -158,6 +158,7 @@ def test_named_references_deduplicate_by_url(tmp_path: Path):
 
 
 def test_sidecar_credit_and_successful_scan_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     root = tmp_path
     source = root / "input.dcm"
     source.write_bytes(b"fixture")
@@ -193,6 +194,7 @@ def test_sidecar_credit_and_successful_scan_propagation(tmp_path: Path, monkeypa
 def test_pipeline_routes_derivative_credits_and_honors_no_dataset_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     root = tmp_path
     sources = [
         DicomSeriesInfo("anat-angio_acq-tof_03mm_inplane", 1, []),

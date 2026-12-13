@@ -283,6 +283,7 @@ def test_incremental_pairing_checks_all_destinations_before_renaming(tmp_path: P
 def test_converter_pairs_before_next_series_and_keeps_existing_references_valid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     from mni_7t_dicom_to_bids.convert_dicom_series import convert_dicom_series
     from mni_7t_dicom_to_bids.dataclass import (
         RAW_BIDS_DATASET,

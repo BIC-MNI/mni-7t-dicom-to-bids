@@ -67,6 +67,7 @@ def test_configured_removal_respects_overwrite(tmp_path: Path):
 def test_pipeline_removes_configured_phase_before_pairing_and_retains_scan_metadata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, units_from_override: bool
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     dictionary = tmp_path / 'dictionary.json'
     frequency_mapping: dict[str, object] = {
         'series': 'frequency', 'datatype': 'anat', 'filename': 'desc-frequency_T2starw',
@@ -133,6 +134,7 @@ def test_pipeline_removes_configured_phase_before_pairing_and_retains_scan_metad
 def test_series_checks_corrected_destination_before_publishing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, overwrite: bool, collision_extension: str
 ):
+    monkeypatch.setattr('mni_7t_dicom_to_bids.metadata.sidecar.get_siemens_csa_header', Mock(return_value=None))
     directory = tmp_path / 'sub-01/ses-01/anat'
     directory.mkdir(parents=True)
     stem = 'sub-01_ses-01_run-1_desc-frequency_T2starw'
