@@ -46,6 +46,12 @@ def test_invalid_reference_amplitude(tmp_path: Path, value: str, capsys: pytest.
 @pytest.mark.parametrize('name', [
     'sub-01_acq-neuromelaninMTw_T1w.json',
     'sub-01_acq-neuromelaninMTw_part-mag_T1w.json',
+    'sub-01_T1w.json',
+    'sub-01_acq-mprage_T1w.json',
+    'sub-01_acq-neuromelaninMTwExtra_T1w.json',
+    'sub-01_task-rest_bold.json',
+    'sub-01_dwi.json',
+    'sub-01_part-phase_T2starw.json',
 ])
 def test_reference_amplitude_sidecars_and_overrides(tmp_path: Path, name: str):
     series = make_series(tmp_path, 'sTXSPEC.asNucleusInfo[0].flReferenceAmplitude = 210.0\n')
@@ -53,7 +59,8 @@ def test_reference_amplitude_sidecars_and_overrides(tmp_path: Path, name: str):
     sidecar.write_text('{"Manufacturer": "Siemens"}')
     patch_sidecar_metadata(tmp_path, series)
     metadata = json.loads(sidecar.read_text())
-    assert metadata == {'Manufacturer': 'Siemens', 'ReferenceAmplitude': 210.0}
+    assert metadata['Manufacturer'] == 'Siemens'
+    assert metadata['ReferenceAmplitude'] == pytest.approx(210.0)
 
     metadata['ReferenceAmplitude'] = 250.0
     sidecar.write_text(json.dumps(metadata))
@@ -62,18 +69,3 @@ def test_reference_amplitude_sidecars_and_overrides(tmp_path: Path, name: str):
 
     patch_sidecar_metadata(tmp_path, series, sidecar={'ReferenceAmplitude': 300.0})
     assert json.loads(sidecar.read_text())['ReferenceAmplitude'] == pytest.approx(300.0)
-
-
-@pytest.mark.parametrize('name', [
-    'sub-01_T1w.json',
-    'sub-01_acq-mprage_T1w.json',
-    'sub-01_acq-neuromelaninMTwExtra_T1w.json',
-])
-def test_reference_amplitude_is_not_added_to_other_acquisitions(tmp_path: Path, name: str):
-    series = make_series(tmp_path, 'sTXSPEC.asNucleusInfo[0].flReferenceAmplitude = 210.0\n')
-    sidecar = tmp_path / name
-    sidecar.write_text('{"Manufacturer": "Siemens"}')
-
-    patch_sidecar_metadata(tmp_path, series)
-
-    assert json.loads(sidecar.read_text()) == {'Manufacturer': 'Siemens'}

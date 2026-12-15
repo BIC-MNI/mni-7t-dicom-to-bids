@@ -62,11 +62,11 @@ def patch_sidecar_metadata(
             if mt_flip_angle is not None:
                 metadata['MTFlipAngle'] = mt_flip_angle
 
-            if reference_amplitude is not None:
-                with json_path.open() as file:
-                    existing_metadata: dict[str, object] = json.load(file)
-                if 'ReferenceAmplitude' not in existing_metadata:
-                    metadata['ReferenceAmplitude'] = reference_amplitude
+        if reference_amplitude is not None:
+            with json_path.open() as file:
+                existing_metadata: dict[str, object] = json.load(file)
+            if 'ReferenceAmplitude' not in existing_metadata:
+                metadata['ReferenceAmplitude'] = reference_amplitude
 
         if bids_name.has('task'):
             task_name = bids_name.get('task')

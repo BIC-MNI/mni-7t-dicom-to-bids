@@ -23,7 +23,7 @@ The converter adds attributes to the generated JSON sidecars after conversion by
 |-----------------------|-----------|-------|
 | `part-phase` | `Units` | `rad` |
 | `task-X` | `TaskName` | The file name task |
-| `acq-neuromelaninMTw` | `ReferenceAmplitude` | `sTXSPEC.asNucleusInfo[0].flReferenceAmplitude` in the Siemens CSA header |
+| Any | `ReferenceAmplitude` | `sTXSPEC.asNucleusInfo[0].flReferenceAmplitude` in the Siemens CSA header |
 | `acq-neuromelaninMTw` | `MTFlipAngle` | `sWipMemBlock.adFree[2]` in the Siemens CSA header |
 | `MP2RAGE` | `RepetitionTimePreparation` | The sidecar's `RepetitionTime` |
 | `MP2RAGE` | `RepetitionTimeExcitation` | A built-in dictionary lookup using the sidecar's `ProtocolName` and `EchoTime` |
