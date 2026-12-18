@@ -344,7 +344,7 @@ wheels = [
 
 [[package]]
 name = "mni-7t-dicom-to-bids"
-version = "0.2.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "bic-util" },
